@@ -65,7 +65,16 @@ public class AgentController : ControllerBase
         }
         else
         {
-            // Re-registration
+            // Re-registration: kayıt anonim olduğu için DeviceId/Hostname'i bilen biri
+            // onaylı bir makinenin kimliğini alabilir. Bu yüzden yeni token verilen her
+            // yeniden kayıt, yönetici tekrar onaylayana kadar Pending'e düşer.
+            if (agent.RegistrationStatus == AgentRegistrationStatus.Approved)
+            {
+                agent.RegistrationStatus = AgentRegistrationStatus.Pending;
+                agent.ApprovedAt = null;
+                agent.Computer.Status = ComputerStatus.Pending;
+            }
+
             agent.ApiTokenHash = tokenHash;
             agent.LastKnownIp = request.IpAddress;
             agent.AgentVersion = request.AgentVersion;
@@ -92,7 +101,7 @@ public class AgentController : ControllerBase
         if (string.IsNullOrEmpty(token)) return Unauthorized();
 
         string tokenHash = HashToken(token);
-        var agent = await _context.Agents.FirstOrDefaultAsync(a => a.ApiTokenHash == tokenHash && a.IsActive);
+        var agent = await _context.Agents.Include(a => a.Computer).FirstOrDefaultAsync(a => a.ApiTokenHash == tokenHash && a.IsActive);
 
         if (agent == null || agent.RegistrationStatus != AgentRegistrationStatus.Approved)
         {
@@ -265,7 +274,7 @@ public class AgentController : ControllerBase
         });
     }
 
-    private string HashToken(string token)
+    internal static string HashToken(string token)
     {
         using var sha256 = SHA256.Create();
         var bytes = sha256.ComputeHash(Encoding.UTF8.GetBytes(token));

@@ -10,6 +10,7 @@ namespace BIDADYUManagement.Api.Controllers;
 
 [Route("api/[controller]")]
 [ApiController]
+[Authorize]
 public class PackagesController : ControllerBase
 {
     private readonly ApplicationDbContext _context;
@@ -51,6 +52,7 @@ public class PackagesController : ControllerBase
     }
 
     [HttpPost("upload")]
+    [Authorize(Roles = Roles.SuperAdmin + "," + Roles.SystemAdmin + "," + Roles.ITOperator)]
     public async Task<IActionResult> UploadPackage([FromForm] Guid? softwareVersionId, [FromForm] IFormFile file, [FromForm] string? silentArgs)
     {
         if (file == null || file.Length == 0)
@@ -102,6 +104,7 @@ public class PackagesController : ControllerBase
     }
 
     [HttpPut("{id}")]
+    [Authorize(Roles = Roles.SuperAdmin + "," + Roles.SystemAdmin + "," + Roles.ITOperator)]
     public async Task<IActionResult> UpdatePackage(Guid id, [FromBody] UpdatePackageRequest request)
     {
         var package = await _context.SoftwarePackages.FindAsync(id);
@@ -122,6 +125,7 @@ public class PackagesController : ControllerBase
     }
 
     [HttpDelete("{id}")]
+    [Authorize(Roles = Roles.SuperAdmin + "," + Roles.SystemAdmin + "," + Roles.ITOperator)]
     public async Task<IActionResult> DeletePackage(Guid id)
     {
         var package = await _context.SoftwarePackages.FindAsync(id);

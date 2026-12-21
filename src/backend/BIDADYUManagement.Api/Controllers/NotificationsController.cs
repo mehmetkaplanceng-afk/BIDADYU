@@ -8,6 +8,7 @@ namespace BIDADYUManagement.Api.Controllers;
 
 [Route("api/[controller]")]
 [ApiController]
+[Authorize]
 public class NotificationsController : ControllerBase
 {
     private readonly ApplicationDbContext _context;

@@ -463,7 +463,12 @@ public class Worker : BackgroundService
         try
         {
             var payload = new { TargetId = targetId, Status = status, Message = message };
-            await _httpClient.PostAsJsonAsync($"{_appSettings.ServerUrl}/api/Deployments/target-status", payload);
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"{_appSettings.ServerUrl}/api/Deployments/target-status")
+            {
+                Content = JsonContent.Create(payload)
+            };
+            request.Headers.Add("X-Agent-Token", _appSettings.Token);
+            await _httpClient.SendAsync(request);
         }
         catch { }
     }

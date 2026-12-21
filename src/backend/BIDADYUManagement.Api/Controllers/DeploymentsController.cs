@@ -153,11 +153,18 @@ public class DeploymentsController : ControllerBase
 
     [HttpPost("target-status")]
     [AllowAnonymous]
-    public async Task<IActionResult> UpdateTargetStatus([FromBody] UpdateTargetStatusRequest request)
+    public async Task<IActionResult> UpdateTargetStatus([FromHeader(Name = "X-Agent-Token")] string? token, [FromBody] UpdateTargetStatusRequest request)
     {
+        if (string.IsNullOrEmpty(token)) return Unauthorized();
+
+        string tokenHash = AgentController.HashToken(token);
+        var agent = await _context.Agents.FirstOrDefaultAsync(a => a.ApiTokenHash == tokenHash && a.IsActive
+            && a.RegistrationStatus == AgentRegistrationStatus.Approved);
+        if (agent == null) return Unauthorized();
+
         var target = await _context.DeploymentJobTargets
             .Include(t => t.Job)
-            .FirstOrDefaultAsync(t => t.Id == request.TargetId);
+            .FirstOrDefaultAsync(t => t.Id == request.TargetId && t.ComputerId == agent.ComputerId);
 
         if (target == null) return NotFound("Target job not found.");
 
