@@ -85,7 +85,7 @@ public class SupportForm : Form
 
         lblComputerName = new Label
         {
-            Text = $"🖥️ PC Adı: {Environment.MachineName} (ID: #{deviceIdShort})",
+            Text = $"PC Adı: {Environment.MachineName} (ID: #{deviceIdShort})",
             ForeColor = Color.FromArgb(148, 163, 184),
             Font = new Font("Segoe UI", 9, FontStyle.Regular),
             Location = new Point(18, 40),
@@ -116,8 +116,8 @@ public class SupportForm : Form
             DropDownStyle = ComboBoxStyle.DropDownList,
             Font = new Font("Segoe UI", 10)
         };
-        cmbTicketType.Items.Add(new TicketOption("🛠️ Arıza Kaydı (Ekran/Donanım/Ağ/Sistem)", "HardwareIssue"));
-        cmbTicketType.Items.Add(new TicketOption("📦 Eksik Program / Yazılım Talebi", "SoftwareRequest"));
+        cmbTicketType.Items.Add(new TicketOption("Arıza Kaydı (Ekran/Donanım/Ağ/Sistem)", "HardwareIssue"));
+        cmbTicketType.Items.Add(new TicketOption("Eksik Program / Yazılım Talebi", "SoftwareRequest"));
         cmbTicketType.SelectedIndex = 0;
         this.Controls.Add(cmbTicketType);
 
@@ -146,7 +146,7 @@ public class SupportForm : Form
         top += 102;
         btnSend = new Button
         {
-            Text = "🚀 Bildirimi Yönetime İlet",
+            Text = "Bildirimi Yönetime İlet",
             Location = new Point(20, top),
             Width = 404,
             Height = 40,
@@ -173,7 +173,7 @@ public class SupportForm : Form
 
         lblStatusHeader = new Label
         {
-            Text = "📋 Son Talebinizin Durumu:",
+            Text = "Son Talebinizin Durumu:",
             Font = new Font("Segoe UI", 9, FontStyle.Bold),
             ForeColor = Color.FromArgb(51, 65, 85),
             Location = new Point(10, 8),
@@ -239,7 +239,7 @@ public class SupportForm : Form
         finally
         {
             btnSend.Enabled = true;
-            btnSend.Text = "🚀 Bildirimi Yönetime İlet";
+            btnSend.Text = "Bildirimi Yönetime İlet";
         }
     }
 
@@ -263,17 +263,17 @@ public class SupportForm : Form
 
                     if (result.Status == "InProgress")
                     {
-                        statusText = $"🛠️ TALEBİNİZ ALINDI, ŞU AN İLGİLENİLİYOR!\n({result.Title})\nMesaj: {result.Message}";
+                        statusText = $"TALEBİNİZ ALINDI, ŞU AN İLGİLENİLİYOR!\n({result.Title})\nMesaj: {result.Message}";
                         statusBgColor = Color.FromArgb(219, 234, 254); // Açık mavi
                     }
                     else if (result.Status == "Completed")
                     {
-                        statusText = $"✅ TALEBİNİZ TAMAMLANDI!\n({result.Title})";
+                        statusText = $"TALEBİNİZ TAMAMLANDI!\n({result.Title})";
                         statusBgColor = Color.FromArgb(220, 252, 231); // Açık yeşil
                     }
                     else
                     {
-                        statusText = $"⏳ Yönetim Onayı Bekliyor...\n({result.Title})";
+                        statusText = $"Yönetim Onayı Bekliyor...\n({result.Title})";
                         statusBgColor = Color.FromArgb(254, 249, 195); // Açık sarı
                     }
 
@@ -286,11 +286,11 @@ public class SupportForm : Form
                         {
                             if (result.Status == "InProgress")
                             {
-                                _showBalloonNotification?.Invoke("🛠️ BİDADYU Destek Güncellemesi", "Talebiniz alındı, şu an ilgileniliyor!");
+                                _showBalloonNotification?.Invoke("BİDADYU Destek Güncellemesi", "Talebiniz alındı, şu an ilgileniliyor!");
                             }
                             else if (result.Status == "Completed")
                             {
-                                _showBalloonNotification?.Invoke("✅ Talebiniz Tamamlandı", "Destek talebiniz başarıyla tamamlanmıştır.");
+                                _showBalloonNotification?.Invoke("Talebiniz Tamamlandı", "Destek talebiniz başarıyla tamamlanmıştır.");
                             }
                         }
                     }

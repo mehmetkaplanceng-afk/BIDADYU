@@ -5,6 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWindowsForms>true</UseWindowsForms>
+    <Version>1.1.0</Version>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <UserSecretsId>dotnet-BIDADYUAgent-250d702c-a524-42bf-b469-ca4d83ce0b73</UserSecretsId>
   </PropertyGroup>

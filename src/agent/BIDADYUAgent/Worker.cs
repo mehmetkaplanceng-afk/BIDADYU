@@ -1,6 +1,9 @@
 using System.Diagnostics;
 using System.IO.Compression;
+using System.Net;
 using System.Net.Http.Json;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 
@@ -11,7 +14,7 @@ public class Worker : BackgroundService
     private readonly ILogger<Worker> _logger;
     private readonly HttpClient _httpClient;
     private AppSettings _appSettings;
-    private readonly string _settingsPath = "agentSettings.json";
+    private readonly string _settingsPath = Path.Combine(AppContext.BaseDirectory, "agentSettings.json");
     private readonly string _tempDownloadDir = @"C:\ProgramData\BIDADYU\Downloads";
 
     public Worker(ILogger<Worker> logger, HttpClient httpClient, IOptions<AppSettings> options)
@@ -98,17 +101,42 @@ public class Worker : BackgroundService
         File.WriteAllText(_settingsPath, json);
     }
 
+    /// <summary>Sunucuya giden bağlantının kullandığı ağ kartının IP ve MAC adresi.</summary>
+    private (string Ip, string Mac) GetNetworkIdentity()
+    {
+        try
+        {
+            var server = new Uri(_appSettings.ServerUrl);
+            using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+            socket.Connect(server.Host, server.Port); // UDP: paket gönderilmez, yalnızca yol seçilir
+            var ip = ((IPEndPoint)socket.LocalEndPoint!).Address;
+
+            var adapter = NetworkInterface.GetAllNetworkInterfaces()
+                .FirstOrDefault(n => n.GetIPProperties().UnicastAddresses.Any(a => a.Address.Equals(ip)));
+            var mac = adapter?.GetPhysicalAddress().GetAddressBytes() ?? [];
+            return (ip.ToString(), string.Join(":", mac.Select(b => b.ToString("X2"))));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Ağ bilgisi okunamadı.");
+            return ("", "");
+        }
+    }
+
     private async Task RegisterAgentAsync()
     {
         _logger.LogInformation("Agent sunucuya kaydoluyor...");
         try
         {
+            var (ipAddress, macAddress) = GetNetworkIdentity();
             var req = new
             {
                 DeviceId = _appSettings.DeviceId,
                 Hostname = Environment.MachineName,
+                IpAddress = ipAddress,
+                MacAddress = macAddress,
                 OsVersion = Environment.OSVersion.VersionString,
-                AgentVersion = "1.0.0"
+                AgentVersion = typeof(Worker).Assembly.GetName().Version?.ToString(3) ?? ""
             };
 
             var response = await _httpClient.PostAsJsonAsync($"{_appSettings.ServerUrl}/api/Agent/register", req);
@@ -139,6 +167,7 @@ public class Worker : BackgroundService
 
             var req = new
             {
+                IpAddress = GetNetworkIdentity().Ip,
                 CpuUsagePercent = 15.0f,
                 RamUsagePercent = 40.0f,
                 DiskUsagePercent = 55.0f,
@@ -161,6 +190,11 @@ public class Worker : BackgroundService
                         await ScanAndReportInventoryAsync();
                     }
                 }
+            }
+            else if (response.StatusCode == System.Net.HttpStatusCode.Forbidden)
+            {
+                _logger.LogInformation("Yönetici onayı bekleniyor.");
+                return;
             }
             else if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
             {

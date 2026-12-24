@@ -103,9 +103,12 @@ public class AgentController : ControllerBase
         string tokenHash = HashToken(token);
         var agent = await _context.Agents.Include(a => a.Computer).FirstOrDefaultAsync(a => a.ApiTokenHash == tokenHash && a.IsActive);
 
-        if (agent == null || agent.RegistrationStatus != AgentRegistrationStatus.Approved)
+        if (agent == null) return Unauthorized(new { Message = "Geçersiz agent token'ı." });
+
+        // 401 değil 403: agent 401'de token'ını atıp yeniden kaydolur, bu da verilen onayı geri alırdı.
+        if (agent.RegistrationStatus != AgentRegistrationStatus.Approved)
         {
-            return Unauthorized(new { Message = "Agent not approved or invalid token" });
+            return StatusCode(StatusCodes.Status403Forbidden, new { Message = "Agent yönetici onayı bekliyor." });
         }
 
         agent.LastHeartbeatAt = DateTime.UtcNow;
@@ -113,6 +116,7 @@ public class AgentController : ControllerBase
         if (agent.Computer != null)
         {
             agent.Computer.Status = Domain.Enums.ComputerStatus.Online;
+            if (!string.IsNullOrEmpty(request.IpAddress)) agent.Computer.IpAddress = request.IpAddress;
         }
 
         var heartbeat = new AgentHeartbeat
