@@ -78,7 +78,7 @@ public class AuthController : ControllerBase
             .Include(rt => rt.User)
             .ThenInclude(u => u.UserRoles)
             .ThenInclude(ur => ur.Role)
-            .FirstOrDefaultAsync(rt => rt.Token == request.RefreshToken && rt.ExpiresAt > DateTime.UtcNow && !rt.IsRevoked);
+            .FirstOrDefaultAsync(rt => rt.Token == request.RefreshToken && rt.ExpiresAt > DateTime.UtcNow && rt.RevokedAt == null);
 
         if (activeToken == null || !activeToken.User.IsActive)
         {

@@ -13,6 +13,7 @@ export const LoginPage: React.FC<{ onLoginSuccess: () => void }> = ({ onLoginSuc
     try {
       const response = await api.post('/Auth/login', values);
       localStorage.setItem('token', response.data.accessToken);
+      localStorage.setItem('refreshToken', response.data.refreshToken);
       localStorage.setItem('user', JSON.stringify(response.data.user));
       message.success('Giriş başarılı! Yönetim paneline yönlendiriliyorsunuz.');
       onLoginSuccess();
@@ -39,7 +40,8 @@ export const LoginPage: React.FC<{ onLoginSuccess: () => void }> = ({ onLoginSuc
     >
       <Card
         style={{
-          width: 440,
+          width: '100%',
+          maxWidth: 440,
           borderRadius: 16,
           boxShadow: '0 20px 40px rgba(0, 0, 0, 0.3)',
           border: 'none',

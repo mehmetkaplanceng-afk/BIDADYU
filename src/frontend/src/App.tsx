@@ -21,7 +21,9 @@ import {
   DeleteOutlined,
 } from '@ant-design/icons';
 import bidbLogo from './assets/bidb.png';
-import api from './services/api';
+import api, { AUTH_EXPIRED_EVENT, clearSession } from './services/api';
+import { useIsMobile } from './hooks/useIsMobile';
+import { MobileApp } from './mobile/MobileApp';
 
 const { Header, Content, Sider } = Layout;
 
@@ -33,9 +35,11 @@ export const App: React.FC = () => {
   const [unreadCount, setUnreadCount] = useState<number>(0);
   const [isDrawerOpen, setIsDrawerOpen] = useState<boolean>(false);
 
+  const [notificationsError, setNotificationsError] = useState<boolean>(false);
+  const isMobile = useIsMobile();
+
   const handleLogout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
+    clearSession();
     setToken(null);
   };
 
@@ -44,8 +48,21 @@ export const App: React.FC = () => {
       const res = await api.get('/Notifications');
       setNotifications(res.data.notifications || []);
       setUnreadCount(res.data.unreadCount || 0);
-    } catch { }
+      setNotificationsError(false);
+    } catch {
+      setNotificationsError(true);
+    }
   };
+
+  // Oturum yenilenemediğinde (süresi doldu/iptal edildi) giriş ekranına dön
+  React.useEffect(() => {
+    const onExpired = () => {
+      setToken(null);
+      message.warning('Oturumunuz sona erdi, lütfen tekrar giriş yapın.');
+    };
+    window.addEventListener(AUTH_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, onExpired);
+  }, []);
 
   React.useEffect(() => {
     if (token) {
@@ -80,6 +97,19 @@ export const App: React.FC = () => {
 
   const userJson = localStorage.getItem('user');
   const user = userJson ? JSON.parse(userJson) : { username: 'Admin User' };
+
+  if (isMobile) {
+    return (
+      <MobileApp
+        username={user.username}
+        notifications={notifications}
+        unreadCount={unreadCount}
+        loadFailed={notificationsError}
+        onSetStatus={handleSetStatus}
+        onLogout={handleLogout}
+      />
+    );
+  }
 
   return (
     <ConfigProvider
