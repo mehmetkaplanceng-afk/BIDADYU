@@ -1,0 +1,37 @@
+import React from 'react';
+import { Button, Popconfirm, message } from 'antd';
+import api, { errorText } from '../services/api';
+import type { Computer } from '../services/types';
+
+/** Yalnızca agent'ı olan ve onay bekleyen kayıtlarda görünür. */
+export const ApproveButton: React.FC<{ computer: Computer; onDone: () => Promise<void>; small?: boolean }> = ({
+  computer,
+  onDone,
+  small,
+}) => {
+  if (computer.status !== 'Pending' || !computer.agentId) return null;
+
+  const approve = async () => {
+    try {
+      await api.post(`/Computers/approve-agent/${computer.id}`);
+      message.success(`${computer.hostname} onaylandı.`);
+      await onDone();
+    } catch (err) {
+      message.error(errorText(err, 'Bilgisayar onaylanamadı.'));
+    }
+  };
+
+  return (
+    <Popconfirm
+      title={`${computer.hostname} onaylansın mı?`}
+      description={`IP ${computer.ipAddress ?? '—'}, MAC ${computer.macAddress ?? '—'}`}
+      okText="Onayla"
+      cancelText="Vazgeç"
+      onConfirm={approve}
+    >
+      <Button type="primary" size={small ? 'small' : undefined}>
+        Onayla
+      </Button>
+    </Popconfirm>
+  );
+};

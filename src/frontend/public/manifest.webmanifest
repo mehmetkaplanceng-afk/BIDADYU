@@ -1,14 +1,14 @@
 {
   "id": "/",
-  "name": "BİDADYU BT Yönetim",
+  "name": "BİDADYU",
   "short_name": "BİDADYU",
   "description": "Destek talepleri, bilgisayar durumu ve agent onayı",
   "lang": "tr",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f4f6f9",
-  "theme_color": "#001529",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
   "icons": [
     { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },

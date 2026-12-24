@@ -228,7 +228,7 @@ public class AgentController : ControllerBase
         var notification = new BIDADYUManagement.Domain.Entities.System.Notification
         {
             Id = Guid.NewGuid(),
-            Title = request.TicketType == "HardwareIssue" ? $"🛠️ Arıza Kaydı: {agent.Computer.Hostname}" : $"📦 Eksik Program Talebi: {agent.Computer.Hostname}",
+            Title = request.TicketType == "HardwareIssue" ? $"Arıza kaydı: {agent.Computer.Hostname}" : $"Program talebi: {agent.Computer.Hostname}",
             Message = request.Message,
             Type = request.TicketType == "HardwareIssue" ? BIDADYUManagement.Domain.Enums.NotificationType.Warning : BIDADYUManagement.Domain.Enums.NotificationType.Info,
             EntityType = "Computer",

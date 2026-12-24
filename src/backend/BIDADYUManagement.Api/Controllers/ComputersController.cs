@@ -51,6 +51,7 @@ public class ComputersController : ControllerBase
     }
 
     [HttpPost("approve-agent/{id}")]
+    [Authorize(Roles = Roles.SuperAdmin + "," + Roles.SystemAdmin + "," + Roles.ITOperator)]
     public async Task<IActionResult> ApproveAgent(Guid id)
     {
         var agent = await _context.Agents.FirstOrDefaultAsync(a => a.ComputerId == id);
@@ -67,6 +68,7 @@ public class ComputersController : ControllerBase
     }
 
     [HttpDelete("{id}")]
+    [Authorize(Roles = Roles.SuperAdmin + "," + Roles.SystemAdmin + "," + Roles.ITOperator)]
     public async Task<IActionResult> DeleteComputer(Guid id)
     {
         var computer = await _context.Computers.FindAsync(id);
@@ -78,6 +80,7 @@ public class ComputersController : ControllerBase
     }
 
     [HttpPost("bulk-delete")]
+    [Authorize(Roles = Roles.SuperAdmin + "," + Roles.SystemAdmin + "," + Roles.ITOperator)]
     public async Task<IActionResult> BulkDeleteComputers([FromBody] List<Guid> ids)
     {
         if (ids == null || ids.Count == 0) return BadRequest("Lütfen silinecek bilgisayarları seçin.");

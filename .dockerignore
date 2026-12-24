@@ -1,0 +1,13 @@
+.git
+.env
+docs
+src/agent
+BIDADYU-Agent-*
+**/node_modules
+**/dist
+**/bin
+**/obj
+**/*.db
+**/*.db-shm
+**/*.db-wal
+**/wwwroot/storage

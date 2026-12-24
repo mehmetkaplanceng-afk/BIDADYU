@@ -1,15 +1,14 @@
 using BIDADYUManagement.Domain.Entities.Auth;
-using BIDADYUManagement.Domain.Entities.Computers;
-using BIDADYUManagement.Domain.Entities.Software;
 using BIDADYUManagement.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
-using BCrypt.Net;
+using Microsoft.Extensions.Logging;
+using System.Security.Cryptography;
 
 namespace BIDADYUManagement.Infrastructure.Data.Seeders;
 
 public static class DataSeeder
 {
-    public static async Task SeedAsync(ApplicationDbContext context)
+    public static async Task SeedAsync(ApplicationDbContext context, string? initialAdminPassword, ILogger logger)
     {
         if (await context.Roles.AnyAsync()) return; // Already seeded
 
@@ -24,6 +23,12 @@ public static class DataSeeder
         await context.Roles.AddRangeAsync(roles);
 
         // 2. Users
+        if (string.IsNullOrWhiteSpace(initialAdminPassword))
+        {
+            initialAdminPassword = Convert.ToHexString(RandomNumberGenerator.GetBytes(8));
+            logger.LogWarning("İlk admin şifresi üretildi: {Password} (giriş yaptıktan sonra değiştirin)", initialAdminPassword);
+        }
+
         var adminId = Guid.NewGuid();
         var adminUser = new User
         {
@@ -32,7 +37,7 @@ public static class DataSeeder
             Email = "admin@university.edu.tr",
             FirstName = "Sistem",
             LastName = "Yöneticisi",
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword("Admin123!"),
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword(initialAdminPassword),
             IsActive = true
         };
         await context.Users.AddAsync(adminUser);
@@ -44,46 +49,6 @@ public static class DataSeeder
             AssignedBy = adminId
         };
         await context.UserRoles.AddAsync(userRole);
-
-        // 3. Categories & Software
-        var browserCategory = new SoftwareCategory { Id = Guid.NewGuid(), Name = "Browser" };
-        var toolsCategory = new SoftwareCategory { Id = Guid.NewGuid(), Name = "Araçlar" };
-        await context.SoftwareCategories.AddRangeAsync(browserCategory, toolsCategory);
-
-        var chromeId = Guid.NewGuid();
-        var chrome = new Software { Id = chromeId, Name = "Google Chrome", Publisher = "Google", CategoryId = browserCategory.Id };
-        var zip7Id = Guid.NewGuid();
-        var zip7 = new Software { Id = zip7Id, Name = "7-Zip", Publisher = "Igor Pavlov", CategoryId = toolsCategory.Id };
-        await context.Softwares.AddRangeAsync(chrome, zip7);
-
-        // 4. Versions
-        var chromeVersionId = Guid.NewGuid();
-        var chromeVersion = new SoftwareVersion { Id = chromeVersionId, SoftwareId = chromeId, Version = "120.0", IsCurrent = true };
-        await context.SoftwareVersions.AddAsync(chromeVersion);
-
-        // 5. Packages
-        var chromePackage = new SoftwarePackage
-        {
-            Id = Guid.NewGuid(),
-            SoftwareVersionId = chromeVersionId,
-            FileName = "ChromeSetup.msi",
-            InstallerType = InstallerType.Msi,
-            SilentInstallArgs = "/qn /norestart",
-            Sha256Hash = "dummyhash"
-        };
-        await context.SoftwarePackages.AddAsync(chromePackage);
-
-        // 6. Computer Groups
-        var lab1Id = Guid.NewGuid();
-        var lab1 = new ComputerGroup { Id = lab1Id, Name = "Bilgisayar Laboratuvarı 1" };
-        await context.ComputerGroups.AddAsync(lab1);
-
-        // 7. Computers
-        var pc1Id = Guid.NewGuid();
-        var pc1 = new Computer { Id = pc1Id, Hostname = "PC-LAB1-01", Status = ComputerStatus.Online };
-        await context.Computers.AddAsync(pc1);
-
-        await context.ComputerGroupMembers.AddAsync(new ComputerGroupMember { ComputerId = pc1Id, GroupId = lab1Id });
 
         await context.SaveChangesAsync();
     }

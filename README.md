@@ -1,106 +1,66 @@
-# 🏛️ BİDADYU - Adıyaman Üniversitesi BT Yönetim & Destek Platformu
+# BİDADYU
 
-![BİDADYU Platform Logo](src/frontend/src/assets/bidb.png)
+Adıyaman Üniversitesi Bilgi İşlem Daire Başkanlığı için bilgisayar envanteri, uzaktan yazılım dağıtımı ve destek talebi yönetimi.
 
-**BİDADYU**, Adıyaman Üniversitesi Bilgi İşlem Daire Başkanlığı (BİDB) bünyesindeki bilgisayar envanterini, yazılım dağıtımlarını, sanal laboratuvar sistemlerini ve kullanıcı destek taleplerini merkezi olarak yönetmek için geliştirilmiş kurumsal bir BT Yönetim Platformudur.
+![Bilgisayarlar sayfası](src/frontend/src/assets/frontendbidady.png)
 
----
+## Neler yapar
 
-## 🌟 Öne Çıkan Özellikler
+- **Bilgisayarlar:** Agent kurulu makinelerin durumu, sistem bilgisi ve kurulu yazılımları. Yeni makineler yönetici onayından sonra sisteme katılır.
+- **Dağıtımlar:** `.msi`, `.exe` ve `.zip` paketlerini seçilen bilgisayarlara sessizce kurar veya yalnızca kopyalar.
+- **Destek talepleri:** Kullanıcılar sistem tepsisindeki agent üzerinden arıza kaydı veya program talebi açar.
+- **Mobil:** Telefonda talepler, bilgisayarlar ve agent onayı kullanılabilir. HTTPS ile sunulduğunda ana ekrana uygulama olarak kurulur.
 
-- 💻 **Merkezi Bilgisayar Envanteri:** Tüm istemci bilgisayarların anlık CPU, RAM, disk kullanımı, canlı görünürlük durumları ve yazılım envanteri takibi.
-- 🚀 **Uzaktan Yazılım Dağıtımı (Deployment Jobs):** `.msi` ve `.exe` formatındaki paketlerin hedef bilgisayarlara veya gruplara uzaktan sessiz kurulumu (Silent Install) ve canlı ilerleme takibi.
-- 🔔 **Masaüstü Agent & Sistem Tepsisi (Tray App):** 
-  - İstemci bilgisayarlar için özel geliştirilmiş C# .NET 8 Windows Forms tabanlı masaüstü ajanı.
-  - Sistem tepsisinde (Taskbar Tray) BİDB logosuyla 7/24 kesintisiz çalışma.
-  - Kullanıcıların tek tıkla arıza kaydı veya eksik program talebi oluşturabilmesi.
-  - Yönetici yanıt verdiğinde anında masaüstü bildirimi ve canlı durum takibi ("Şu An İlgileniliyor", "Tamamlandı").
-- 🗄️ **Bulut Depolama & Paket Kütüphanesi:** Dağıtılacak yazılım paketlerinin yüklendiği ve yönetildiği merkezi veri deposu.
-- 🎓 **Sanal Laboratuvar Yönetimi:** Bilgisayar laboratuvarlarının ve imajların merkezi kontrolü.
-- 🐳 **Docker & Container Uyumluluğu:** Tek komutla tüm platformu ayağa kaldırabilme.
+## Bileşenler
 
----
+| Bölüm | Teknoloji |
+| --- | --- |
+| Sunucu | .NET 8 Web API, EF Core, SQLite, JWT |
+| Panel | React 19, TypeScript, Vite, Ant Design |
+| Agent | .NET 8 Windows Forms (sistem tepsisi) |
 
-## 🛠️ Teknoloji Yığını
+## Docker ile çalıştırma
 
-### **Backend (Sunucu API)**
-- **Framework:** .NET 8 Web API
-- **Veritabanı:** SQLite / EF Core 8 (Entity Framework)
-- **Kimlik Doğrulama:** JWT (JSON Web Token) & Dynamic Role Security
-- **Loglama:** Serilog (Console & File logging)
+1. `.env.example` dosyasını `.env` adıyla kopyalayın ve `JWT_SECRET` için en az 32 karakterlik rastgele bir değer yazın. (`BASLAT_DOCKER_SERVISLER.bat` bu dosyayı yoksa kendisi oluşturur.)
+2. Servisleri başlatın:
 
-### **Frontend (Yönetim Web Paneli)**
-- **Framework:** React 19 + TypeScript + Vite 8
-- **UI Kütüphanesi:** Ant Design 6 + Tailwind CSS
-- **State Yönetimi & HTTP:** Zustand & Axios & React Query
+   ```bash
+   docker compose up --build -d
+   ```
 
-### **Agent (İstemci Uygulaması)**
-- **Framework:** .NET 8 Windows Forms (System Tray App)
-- **Paketleme:** Self-Contained Single Executable (`BIDADYUAgent.exe`)
-- **İletişim:** HTTP REST API & Heartbeat Polling Mechanism
+3. Paneli açın: `http://localhost:5173`
 
----
-
-## 🚀 Hızlı Başlangıç
-
-### **Seçenek A: Docker ile Çalıştırma (Önerilen)**
-
-Bütün bağımlılıkları tek bir komutla başlatmak için:
+İlk kurulumda kullanıcı adı `admin`'dir. `ADMIN_INITIAL_PASSWORD` boş bırakıldıysa şifre üretilir ve loga bir kez yazılır:
 
 ```bash
-docker-compose up --build
-```
-- **Web Yönetim Paneli:** `http://localhost:5173`
-- **Backend API & Swagger:** `http://localhost:5000/swagger`
-
----
-
-### **Seçenek B: Yerel Geliştirme Ortamı (Local Dev)**
-
-Kök dizindeki **`BASLAT_TUM_SERVISLER.bat`** betiğini çalıştırarak tüm servisleri başlatabilirsiniz.
-
-Veya manuel olarak:
-
-1. **Backend Başlatma:**
-   ```bash
-   cd src/backend/BIDADYUManagement.Api
-   dotnet run --launch-profile http
-   ```
-
-2. **Frontend Başlatma:**
-   ```bash
-   cd src/frontend
-   npm install
-   npm run dev
-   ```
-
-3. **Agent Başlatma:**
-   ```bash
-   c:\Users\Kaplan\Desktop\BIDADYU-Agent-SingleExe\BIDADYUAgent.exe
-   ```
-
----
-
-## 🖥️ Agent Yapılandırması (`server_ip.txt`)
-
-İstemci bilgisayarlara dağıtılan `BIDADYUAgent.exe` dosyasının yanında bulunan `server_ip.txt` dosyası sunucu IP adresini belirler:
-
-```text
-x.x.x.x
+docker compose logs backend
 ```
 
-Sunucu IP adresi değiştiğinde sadece bu metin belgesini güncellemek yeterlidir.
+Veritabanı ve yüklenen paketler Docker volume'lerinde tutulur, konteyner yenilenince silinmez.
 
----
+## Geliştirme
 
-## 📸 Ekran Görüntüleri & Görseller
+`BASLAT_TUM_SERVISLER.bat` tüm servisleri başlatır. Elle başlatmak için:
 
-| BİDB Arayüzü | Sistem Tepsisi Ajanı |
-| :---: | :---: |
-| ![Frontend](src/frontend/src/assets/frontendbidady.png) | ![Agent Tray](src/frontend/src/assets/agentbidady.png) |
+```bash
+cd src/backend/BIDADYUManagement.Api
+dotnet run --launch-profile http
+```
 
----
+```bash
+cd src/frontend
+npm install
+npm run dev
+```
 
-## 📝 Lisans ve Telif Hakkı
+API belgesi yalnızca geliştirmede açıktır: `http://localhost:5000/swagger`
+
+## Agent ayarı
+
+`BIDADYUAgent.exe` ile aynı klasördeki `server_ip.txt` dosyasına sunucunun IP adresini yazın. Adres değişirse yalnızca bu dosyayı güncelleyin.
+
+![Agent penceresi](src/frontend/src/assets/agentbidady.png)
+
+## Lisans ve Telif Hakkı
 
 © 2026 **X**. Tüm hakları saklıdır.

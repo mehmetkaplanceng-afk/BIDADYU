@@ -1,6 +1,6 @@
 // Yalnızca uygulama kabuğunu önbelleğe alır. /api yanıtları asla önbelleğe alınmaz:
 // eski bilgisayar durumu veya talep göstermek yanıltıcı olur.
-const CACHE = 'bidadyu-shell-v1';
+const CACHE = 'bidadyu-shell-v2';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.add('/')).then(() => self.skipWaiting()));

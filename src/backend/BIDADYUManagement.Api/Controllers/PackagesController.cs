@@ -13,6 +13,8 @@ namespace BIDADYUManagement.Api.Controllers;
 [Authorize]
 public class PackagesController : ControllerBase
 {
+    private const long MaxPackageBytes = 4L * 1024 * 1024 * 1024;
+
     private readonly ApplicationDbContext _context;
     private readonly IStorageService _storageService;
 
@@ -52,35 +54,24 @@ public class PackagesController : ControllerBase
     }
 
     [HttpPost("upload")]
+    [RequestSizeLimit(MaxPackageBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxPackageBytes)]
     [Authorize(Roles = Roles.SuperAdmin + "," + Roles.SystemAdmin + "," + Roles.ITOperator)]
     public async Task<IActionResult> UploadPackage([FromForm] Guid? softwareVersionId, [FromForm] IFormFile file, [FromForm] string? silentArgs)
     {
         if (file == null || file.Length == 0)
             return BadRequest(new { Message = "Lütfen bir dosya yükleyin." });
 
-        if (!softwareVersionId.HasValue || softwareVersionId.Value == Guid.Empty)
-        {
-            var defaultSoftware = await _context.Softwares.Include(s => s.Versions).FirstOrDefaultAsync();
-            if (defaultSoftware == null)
-            {
-                defaultSoftware = new Software { Id = Guid.NewGuid(), Name = "Genel Yazılımlar", Publisher = "Sistem" };
-                await _context.Softwares.AddAsync(defaultSoftware);
-            }
+        if (!softwareVersionId.HasValue || !await _context.SoftwareVersions.AnyAsync(v => v.Id == softwareVersionId.Value))
+            return BadRequest(new { Message = "Paketin ait olduğu yazılım sürümünü seçin." });
 
-            var defaultVersion = defaultSoftware.Versions.FirstOrDefault();
-            if (defaultVersion == null)
-            {
-                defaultVersion = new SoftwareVersion { Id = Guid.NewGuid(), SoftwareId = defaultSoftware.Id, Version = "1.0.0", IsCurrent = true };
-                await _context.SoftwareVersions.AddAsync(defaultVersion);
-            }
-            await _context.SaveChangesAsync();
-            softwareVersionId = defaultVersion.Id;
-        }
+        var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
+        if (ext is not (".msi" or ".exe" or ".zip"))
+            return BadRequest(new { Message = "Yalnızca .msi, .exe ve .zip dosyaları yüklenebilir." });
 
         using var stream = file.OpenReadStream();
         var (filePath, fileHash, fileSize) = await _storageService.SavePackageAsync(stream, file.FileName);
 
-        var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
         var installerType = ext == ".msi" ? InstallerType.Msi : InstallerType.Exe;
 
         var package = new SoftwarePackage
@@ -131,8 +122,12 @@ public class PackagesController : ControllerBase
         var package = await _context.SoftwarePackages.FindAsync(id);
         if (package == null) return NotFound("Paket bulunamadı.");
 
+        if (await _context.DeploymentJobs.AnyAsync(j => j.PackageId == id))
+            return Conflict(new { Message = "Paket bir dağıtımda kullanılıyor. Önce o dağıtımı silin." });
+
         _context.SoftwarePackages.Remove(package);
         await _context.SaveChangesAsync();
+        if (!string.IsNullOrEmpty(package.FilePath)) _storageService.DeletePackage(package.FilePath);
         return Ok();
     }
 
@@ -143,12 +138,10 @@ public class PackagesController : ControllerBase
         var package = await _context.SoftwarePackages.FindAsync(packageId);
         if (package == null) return NotFound("Paket veritabanında bulunamadı.");
 
-        var fullPath = Path.IsPathRooted(package.FilePath) 
-            ? package.FilePath 
-            : Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", package.FilePath);
+        if (string.IsNullOrEmpty(package.FilePath)) return NotFound("Paketin dosyası yok.");
 
-        if (string.IsNullOrEmpty(package.FilePath) || !System.IO.File.Exists(fullPath))
-            return NotFound($"Fiziksel paket dosyası sunucu diskinde bulunamadı ({fullPath}).");
+        var fullPath = _storageService.GetPhysicalPath(package.FilePath);
+        if (!System.IO.File.Exists(fullPath)) return NotFound("Paket dosyası sunucuda bulunamadı.");
 
         var contentType = package.InstallerType == InstallerType.Msi ? "application/x-msi" : "application/octet-stream";
         return PhysicalFile(fullPath, contentType, package.FileName);

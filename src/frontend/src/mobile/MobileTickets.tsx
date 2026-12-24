@@ -1,80 +1,64 @@
 import React, { useState } from 'react';
-import { Alert, Button, Empty, Segmented, Tag } from 'antd';
-import { timeAgo } from './time';
+import { Button, Segmented, Spin } from 'antd';
+import { LoadError } from '../components/Page';
+import { TicketStatus } from '../components/Status';
+import type { TicketActions } from '../hooks/useTickets';
+import { plainText, timeAgo } from '../lib/format';
+import type { Ticket } from '../services/types';
 
-const STATUS: Record<string, { label: string; color: string }> = {
-  Pending: { label: 'Bekliyor', color: 'warning' },
-  InProgress: { label: 'İlgileniliyor', color: 'processing' },
-  Completed: { label: 'Tamamlandı', color: 'success' },
-};
-
-interface Props {
-  tickets: any[];
-  loadFailed: boolean;
-  onSetStatus: (item: any, status: string) => Promise<void>;
-}
-
-export const MobileTickets: React.FC<Props> = ({ tickets, loadFailed, onSetStatus }) => {
+export const MobileTickets: React.FC<{ tickets: TicketActions }> = ({ tickets }) => {
   const [filter, setFilter] = useState<'open' | 'done'>('open');
   const [busyId, setBusyId] = useState<string | null>(null);
-
-  const open = tickets.filter((t) => t.status !== 'Completed');
-  const done = tickets.filter((t) => t.status === 'Completed');
+  const { open, done, loading, failed, setStatus } = tickets;
   const visible = filter === 'open' ? open : done;
 
-  const changeStatus = async (ticket: any, status: string) => {
+  const advance = async (ticket: Ticket) => {
     setBusyId(ticket.id);
-    await onSetStatus(ticket, status);
+    await setStatus(ticket, ticket.status === 'Pending' ? 'InProgress' : 'Completed');
     setBusyId(null);
   };
 
   return (
     <>
-      <Segmented
-        block
-        value={filter}
-        onChange={setFilter}
-        options={[
-          { label: `Açık (${open.length})`, value: 'open' },
-          { label: `Tamamlanan (${done.length})`, value: 'done' },
-        ]}
-      />
-
-      {loadFailed && (
-        <Alert type="error" showIcon title="Sunucuya ulaşılamıyor. Liste güncel olmayabilir." />
-      )}
-
-      {visible.length === 0 && !loadFailed && (
-        <Empty
-          image={Empty.PRESENTED_IMAGE_SIMPLE}
-          description={filter === 'open' ? 'Açık talep yok' : 'Tamamlanan talep yok'}
+      <div className="m-filters">
+        <Segmented
+          block
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { value: 'open', label: `Açık (${open.length})` },
+            { value: 'done', label: `Tamamlanan (${done.length})` },
+          ]}
         />
+        {failed && <LoadError />}
+      </div>
+
+      {loading && <Spin style={{ display: 'block', margin: '48px auto' }} />}
+      {!loading && !failed && visible.length === 0 && (
+        <p className="empty">{filter === 'open' ? 'Açık talep yok.' : 'Tamamlanan talep yok.'}</p>
       )}
 
-      {visible.map((ticket) => {
-        const status = STATUS[ticket.status] ?? { label: ticket.status, color: 'default' };
-        const inProgress = ticket.status === 'InProgress';
-        return (
-          <article key={ticket.id} className="m-card">
-            <div className="m-card-top">
-              <h2>{ticket.title}</h2>
-              <Tag color={status.color}>{status.label}</Tag>
-            </div>
-            <p className="m-message">{ticket.message}</p>
-            <div className="m-meta">{timeAgo(ticket.createdAt)}</div>
-            {ticket.status !== 'Completed' && (
+      {visible.map((t) => (
+        <article key={t.id} className="m-item">
+          <h2>{plainText(t.title)}</h2>
+          <p>{t.message}</p>
+          <div className="m-item-top m-item-meta">
+            <TicketStatus status={t.status} />
+            {timeAgo(t.createdAt)}
+          </div>
+          {t.status !== 'Completed' && (
+            <div className="row-actions">
               <Button
-                block
-                type="primary"
-                loading={busyId === ticket.id}
-                onClick={() => changeStatus(ticket, inProgress ? 'Completed' : 'InProgress')}
+                type={t.status === 'Pending' ? 'primary' : 'default'}
+                loading={busyId === t.id}
+                onClick={() => advance(t)}
               >
-                {inProgress ? 'Tamamlandı' : 'İlgileniyorum'}
+                {t.status === 'Pending' ? 'İlgileniyorum' : 'Tamamlandı'}
               </Button>
-            )}
-          </article>
-        );
-      })}
+            </div>
+          )}
+        </article>
+      ))}
     </>
   );
 };

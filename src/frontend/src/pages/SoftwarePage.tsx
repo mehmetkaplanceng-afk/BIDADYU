@@ -1,134 +1,150 @@
-import React, { useEffect, useState } from 'react';
-import { Table, Card, Tag, Button, Modal, Form, Input, Popconfirm, message } from 'antd';
-import { PlusOutlined, DeleteOutlined, PlusCircleOutlined } from '@ant-design/icons';
-import api, { getSoftware } from '../services/api';
+import React, { useState } from 'react';
+import { Button, Form, Input, Modal, Popconfirm, Table, message } from 'antd';
+import { Page } from '../components/Page';
+import { useResource } from '../hooks/useResource';
+import api, { errorText } from '../services/api';
+import type { Software } from '../services/types';
 
 export const SoftwarePage: React.FC = () => {
-  const [softwareList, setSoftwareList] = useState<any[]>([]);
-  const [loading, setLoading] = useState<boolean>(false);
-  const [isSoftwareModalOpen, setIsSoftwareModalOpen] = useState<boolean>(false);
-  const [isVersionModalOpen, setIsVersionModalOpen] = useState<boolean>(false);
-  const [selectedSoftwareId, setSelectedSoftwareId] = useState<string | null>(null);
-
+  const { data, failed, reload } = useResource<Software[]>('/Software');
+  const [adding, setAdding] = useState(false);
+  const [versionOf, setVersionOf] = useState<Software | null>(null);
+  const [saving, setSaving] = useState(false);
   const [softwareForm] = Form.useForm();
   const [versionForm] = Form.useForm();
 
-  const fetchSoftware = async () => {
-    setLoading(true);
+  const run = async (action: () => Promise<unknown>, success: string, failure: string) => {
+    setSaving(true);
     try {
-      const res = await getSoftware();
-      setSoftwareList(res.data);
+      await action();
+      message.success(success);
+      setAdding(false);
+      setVersionOf(null);
+      await reload();
     } catch (err) {
-      message.error('Yazılımlar yüklenemedi.');
+      message.error(errorText(err, failure));
     } finally {
-      setLoading(false);
+      setSaving(false);
     }
   };
-
-  useEffect(() => {
-    fetchSoftware();
-  }, []);
-
-  const handleCreateSoftware = async (values: any) => {
-    try {
-      await api.post('/Software', values);
-      message.success('Yeni yazılım kataloğa eklendi!');
-      setIsSoftwareModalOpen(false);
-      softwareForm.resetFields();
-      fetchSoftware();
-    } catch (err) {
-      message.error('Yazılım eklenemedi.');
-    }
-  };
-
-  const handleAddVersion = async (values: any) => {
-    if (!selectedSoftwareId) return;
-    try {
-      await api.post(`/Software/${selectedSoftwareId}/versions`, values);
-      message.success('Sürüm eklendi!');
-      setIsVersionModalOpen(false);
-      versionForm.resetFields();
-      fetchSoftware();
-    } catch (err) {
-      message.error('Sürüm eklenemedi.');
-    }
-  };
-
-  const handleDeleteSoftware = async (id: string) => {
-    try {
-      await api.delete(`/Software/${id}`);
-      message.success('Yazılım silindi.');
-      fetchSoftware();
-    } catch (err) {
-      message.error('Silme başarısız.');
-    }
-  };
-
-  const columns = [
-    { title: 'Yazılım Adı', dataIndex: 'name', key: 'name', sorter: (a: any, b: any) => a.name.localeCompare(b.name) },
-    { title: 'Yayıncı / Üretici', dataIndex: 'publisher', key: 'publisher' },
-    { title: 'Açıklama', dataIndex: 'description', key: 'description' },
-    {
-      title: 'Sürümler',
-      dataIndex: 'versions',
-      key: 'versions',
-      render: (versions: any[]) =>
-        versions && versions.length > 0
-          ? versions.map((v) => <Tag color={v.isCurrent ? 'green' : 'default'} key={v.id}>{v.version}</Tag>)
-          : <Tag color="orange">Henüz Sürüm Yok</Tag>,
-    },
-    {
-      title: 'İşlemler',
-      key: 'action',
-      render: (_: any, record: any) => (
-        <div style={{ display: 'flex', gap: 8 }}>
-          <Button
-            size="small"
-            icon={<PlusCircleOutlined />}
-            onClick={() => {
-              setSelectedSoftwareId(record.id);
-              setIsVersionModalOpen(true);
-            }}
-          >
-            Sürüm Ekle
-          </Button>
-          <Popconfirm title="Yazılımı silmek istediğinize emin misiniz?" onConfirm={() => handleDeleteSoftware(record.id)}>
-            <Button danger size="small" icon={<DeleteOutlined />}>
-              Sil
-            </Button>
-          </Popconfirm>
-        </div>
-      ),
-    },
-  ];
 
   return (
-    <Card title="Yazılım Kataloğu Yönetimi" extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => setIsSoftwareModalOpen(true)}>Yeni Yazılım Ekle</Button>}>
-      <Table dataSource={softwareList} columns={columns} rowKey="id" loading={loading} />
+    <Page
+      title="Yazılımlar"
+      failed={failed}
+      actions={<Button type="primary" onClick={() => setAdding(true)}>Yazılım ekle</Button>}
+    >
+      <Table<Software>
+        size="middle"
+        rowKey="id"
+        loading={!data && !failed}
+        dataSource={data ?? []}
+        pagination={{ pageSize: 20, hideOnSinglePage: true }}
+        locale={{ emptyText: 'Henüz yazılım eklenmedi.' }}
+        columns={[
+          {
+            title: 'Yazılım',
+            sorter: (a, b) => a.name.localeCompare(b.name, 'tr'),
+            defaultSortOrder: 'ascend',
+            render: (_, s) => (
+              <>
+                <span className="cell-main">{s.name}</span>
+                {s.description && <span className="cell-sub">{s.description}</span>}
+              </>
+            ),
+          },
+          { title: 'Yayıncı', render: (_, s) => s.publisher || '—' },
+          {
+            title: 'Sürümler',
+            render: (_, s) => {
+              if (s.versions.length === 0) return '—';
+              const current = s.versions.find((v) => v.isCurrent);
+              const older = s.versions.filter((v) => v !== current).map((v) => v.version);
+              return (
+                <>
+                  {current && <span className="num">{current.version} (güncel)</span>}
+                  {older.length > 0 && <span className="cell-sub num">{older.join(', ')}</span>}
+                </>
+              );
+            },
+          },
+          {
+            width: 190,
+            align: 'right',
+            render: (_, s) => (
+              <span className="row-actions" style={{ justifyContent: 'flex-end' }}>
+                <Button size="small" onClick={() => setVersionOf(s)}>Sürüm ekle</Button>
+                <Popconfirm
+                  title={`${s.name} silinsin mi?`}
+                  description="Sürümleri ve paket kayıtları da silinir."
+                  okText="Sil"
+                  cancelText="Vazgeç"
+                  onConfirm={() => run(() => api.delete(`/Software/${s.id}`), 'Yazılım silindi.', 'Yazılım silinemedi.')}
+                >
+                  <Button size="small">Sil</Button>
+                </Popconfirm>
+              </span>
+            ),
+          },
+        ]}
+      />
 
-      {/* Yeni Yazılım Ekle Modal */}
-      <Modal title="Kataloğa Yeni Yazılım Ekle" open={isSoftwareModalOpen} onCancel={() => setIsSoftwareModalOpen(false)} onOk={() => softwareForm.submit()}>
-        <Form form={softwareForm} layout="vertical" onFinish={handleCreateSoftware}>
-          <Form.Item name="name" label="Yazılım Adı" rules={[{ required: true, message: 'Yazılım adı giriniz!' }]}>
-            <Input placeholder="Örn: Google Chrome, Adobe Reader" />
+      <Modal
+        title="Yazılım ekle"
+        open={adding}
+        okText="Ekle"
+        cancelText="Vazgeç"
+        confirmLoading={saving}
+        destroyOnHidden
+        onCancel={() => setAdding(false)}
+        onOk={softwareForm.submit}
+      >
+        <Form
+          form={softwareForm}
+          layout="vertical"
+          preserve={false}
+          onFinish={(values) => run(() => api.post('/Software', values), 'Yazılım eklendi.', 'Yazılım eklenemedi.')}
+        >
+          <Form.Item name="name" label="Ad" rules={[{ required: true, message: 'Yazılımın adını girin.' }]}>
+            <Input />
           </Form.Item>
-          <Form.Item name="publisher" label="Yayıncı / Üretici">
-            <Input placeholder="Örn: Google LLC, Adobe Systems" />
+          <Form.Item name="publisher" label="Yayıncı">
+            <Input />
           </Form.Item>
           <Form.Item name="description" label="Açıklama">
-            <Input.TextArea placeholder="Yazılımla ilgili açıklama giriniz." />
+            <Input.TextArea autoSize={{ minRows: 2 }} />
           </Form.Item>
         </Form>
       </Modal>
 
-      {/* Sürüm Ekle Modal */}
-      <Modal title="Yazılıma Yeni Sürüm Ekle" open={isVersionModalOpen} onCancel={() => setIsVersionModalOpen(false)} onOk={() => versionForm.submit()}>
-        <Form form={versionForm} layout="vertical" onFinish={handleAddVersion}>
-          <Form.Item name="version" label="Sürüm Numarası" rules={[{ required: true, message: 'Sürüm giriniz!' }]}>
-            <Input placeholder="Örn: 140.0.1 veya 2024.1" />
+      <Modal
+        title={`${versionOf?.name ?? ''}: sürüm ekle`}
+        open={!!versionOf}
+        okText="Ekle"
+        cancelText="Vazgeç"
+        confirmLoading={saving}
+        destroyOnHidden
+        onCancel={() => setVersionOf(null)}
+        onOk={versionForm.submit}
+      >
+        <Form
+          form={versionForm}
+          layout="vertical"
+          preserve={false}
+          onFinish={(values) =>
+            run(() => api.post(`/Software/${versionOf!.id}/versions`, values), 'Sürüm eklendi.', 'Sürüm eklenemedi.')
+          }
+        >
+          <Form.Item
+            name="version"
+            label="Sürüm numarası"
+            extra="Eklenen sürüm güncel sürüm olarak işaretlenir."
+            rules={[{ required: true, message: 'Sürüm numarasını girin.' }]}
+          >
+            <Input placeholder="140.0.1" />
           </Form.Item>
         </Form>
       </Modal>
-    </Card>
+    </Page>
   );
 };

@@ -289,7 +289,7 @@ public class Worker : BackgroundService
 
             if (freeSpaceMb < 500) // Minimum 500 MB boş alan şartı
             {
-                await UpdateJobStatusAsync(targetId, "Failed", $"❌ Yetersiz Disk Alanı! Hedef sürücüde sadece {freeSpaceMb} MB boş alan var. İşlem iptal edildi.");
+                await UpdateJobStatusAsync(targetId, "Failed", $"Yetersiz disk alanı: {freeSpaceMb} MB boş, en az 500 MB gerekli.");
                 return;
             }
 
@@ -312,8 +312,8 @@ public class Worker : BackgroundService
             }
             else
             {
-                // Fiziksel paket yoksa simülasyon dosyası oluştur
-                await File.WriteAllTextAsync(localFilePath, "Simulated Package Content");
+                await UpdateJobStatusAsync(targetId, "Failed", "Bu göreve bağlı bir paket yok.");
+                return;
             }
 
             // 2. Arşiv Çıkarma & Klasör Bütünlüğü (ZIP / RAR)
@@ -355,7 +355,7 @@ public class Worker : BackgroundService
                     File.Copy(localFilePath, Path.Combine(targetAppFolder, fileName), true);
                 }
 
-                await UpdateJobStatusAsync(targetId, "Success", $"✅ Dosya ve klasör bütünlüğü korunarak hedef bilgisayara başarıyla kopyalandı! Dizin: {targetAppFolder}");
+                await UpdateJobStatusAsync(targetId, "Success", $"Kopyalandı: {targetAppFolder}");
             }
             else
             {

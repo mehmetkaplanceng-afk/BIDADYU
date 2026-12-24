@@ -1,4 +1,5 @@
 using BIDADYUManagement.Domain.Entities.System;
+using BIDADYUManagement.Domain.Enums;
 using BIDADYUManagement.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -48,6 +49,7 @@ public class NotificationsController : ControllerBase
     }
 
     [HttpPut("{id}/read")]
+    [Authorize(Roles = Roles.SuperAdmin + "," + Roles.SystemAdmin + "," + Roles.ITOperator)]
     public async Task<IActionResult> MarkAsRead(Guid id)
     {
         var notification = await _context.Notifications.FindAsync(id);
@@ -65,6 +67,7 @@ public class NotificationsController : ControllerBase
     }
 
     [HttpPut("{id}/status")]
+    [Authorize(Roles = Roles.SuperAdmin + "," + Roles.SystemAdmin + "," + Roles.ITOperator)]
     public async Task<IActionResult> UpdateStatus(Guid id, [FromBody] UpdateNotificationStatusRequest request)
     {
         var notification = await _context.Notifications.FindAsync(id);
@@ -79,6 +82,7 @@ public class NotificationsController : ControllerBase
     }
 
     [HttpDelete("{id}")]
+    [Authorize(Roles = Roles.SuperAdmin + "," + Roles.SystemAdmin + "," + Roles.ITOperator)]
     public async Task<IActionResult> DeleteNotification(Guid id)
     {
         var notification = await _context.Notifications.FindAsync(id);

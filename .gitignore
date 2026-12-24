@@ -27,3 +27,9 @@ $RECYCLE.BIN/
 # Agent Standalone Packages (Ignore build artifacts on Desktop)
 BIDADYU-Agent-LAN-Package/
 BIDADYU-Agent-SingleExe/
+
+# Gizli ayarlar
+.env
+
+# Panelden yüklenen paketler
+src/backend/BIDADYUManagement.Api/wwwroot/storage/

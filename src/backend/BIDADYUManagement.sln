@@ -11,10 +11,6 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BIDADYUManagement.Domain", 
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BIDADYUManagement.Infrastructure", "BIDADYUManagement.Infrastructure\BIDADYUManagement.Infrastructure.csproj", "{64D73EF1-D0BD-4D23-93EE-B43A15B1B3CC}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BIDADYUManagement.UnitTests", "..\..\tests\BIDADYUManagement.UnitTests\BIDADYUManagement.UnitTests.csproj", "{450210A3-5079-4688-88A2-F83F90B6447A}"
-EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BIDADYUManagement.IntegrationTests", "..\..\tests\BIDADYUManagement.IntegrationTests\BIDADYUManagement.IntegrationTests.csproj", "{AE2E89B1-D2ED-4412-93CB-148DD57C4C62}"
-EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -40,13 +36,5 @@ Global
 		{64D73EF1-D0BD-4D23-93EE-B43A15B1B3CC}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{64D73EF1-D0BD-4D23-93EE-B43A15B1B3CC}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{64D73EF1-D0BD-4D23-93EE-B43A15B1B3CC}.Release|Any CPU.Build.0 = Release|Any CPU
-		{450210A3-5079-4688-88A2-F83F90B6447A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{450210A3-5079-4688-88A2-F83F90B6447A}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{450210A3-5079-4688-88A2-F83F90B6447A}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{450210A3-5079-4688-88A2-F83F90B6447A}.Release|Any CPU.Build.0 = Release|Any CPU
-		{AE2E89B1-D2ED-4412-93CB-148DD57C4C62}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{AE2E89B1-D2ED-4412-93CB-148DD57C4C62}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{AE2E89B1-D2ED-4412-93CB-148DD57C4C62}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{AE2E89B1-D2ED-4412-93CB-148DD57C4C62}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

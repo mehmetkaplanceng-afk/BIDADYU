@@ -1,3 +1,4 @@
+using BIDADYUManagement.Application.Common.Interfaces;
 using BIDADYUManagement.Domain.Entities.Software;
 using BIDADYUManagement.Domain.Enums;
 using BIDADYUManagement.Infrastructure.Data;
@@ -13,10 +14,12 @@ namespace BIDADYUManagement.Api.Controllers;
 public class SoftwareController : ControllerBase
 {
     private readonly ApplicationDbContext _context;
+    private readonly IStorageService _storageService;
 
-    public SoftwareController(ApplicationDbContext context)
+    public SoftwareController(ApplicationDbContext context, IStorageService storageService)
     {
         _context = context;
+        _storageService = storageService;
     }
 
     [HttpGet]
@@ -47,7 +50,7 @@ public class SoftwareController : ControllerBase
         {
             Id = Guid.NewGuid(),
             Name = request.Name,
-            Publisher = request.Publisher,
+            Publisher = request.Publisher ?? string.Empty,
             Description = request.Description
         };
 
@@ -64,8 +67,17 @@ public class SoftwareController : ControllerBase
         var software = await _context.Softwares.FindAsync(id);
         if (software == null) return NotFound();
 
+        if (await _context.DeploymentJobs.AnyAsync(j => j.SoftwareId == id))
+            return Conflict(new { Message = "Yazılım bir dağıtımda kullanılıyor. Önce o dağıtımı silin." });
+
+        var packageFiles = await _context.SoftwarePackages
+            .Where(p => p.SoftwareVersion.SoftwareId == id && p.FilePath != "")
+            .Select(p => p.FilePath)
+            .ToListAsync();
+
         _context.Softwares.Remove(software);
         await _context.SaveChangesAsync();
+        foreach (var file in packageFiles) _storageService.DeletePackage(file);
         return Ok(new { Message = "Yazılım kataloğundan silindi." });
     }
 

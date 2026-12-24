@@ -22,6 +22,9 @@ public class DeploymentsController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> CreateJob([FromBody] CreateDeploymentJobRequest request)
     {
+        if (request.TargetComputerIds.Count == 0)
+            return BadRequest(new { Message = "En az bir bilgisayar seçin." });
+
         // Generate Job Number
         var today = DateTime.UtcNow.ToString("yyyyMMdd");
         var count = await _context.DeploymentJobs.CountAsync(j => j.CreatedAt.Date == DateTime.UtcNow.Date);
@@ -32,7 +35,9 @@ public class DeploymentsController : ControllerBase
         if (!packageId.HasValue || packageId == Guid.Empty)
         {
             var activePackage = await _context.SoftwarePackages.FirstOrDefaultAsync(p => p.SoftwareVersionId == request.SoftwareVersionId);
-            if (activePackage != null) packageId = activePackage.Id;
+            if (activePackage == null)
+                return BadRequest(new { Message = "Seçilen sürüme ait yüklenmiş paket yok." });
+            packageId = activePackage.Id;
         }
 
         var job = new DeploymentJob
@@ -183,7 +188,7 @@ public class DeploymentsController : ControllerBase
             target.ErrorMessage = request.Message;
         }
 
-        // Job genel istatistiklerini gÃ¼ncelle
+        // Job genel istatistiklerini güncelle
         var jobTargets = await _context.DeploymentJobTargets.Where(t => t.JobId == target.JobId).ToListAsync();
         target.Job.SuccessCount = jobTargets.Count(t => t.Status == JobTargetStatus.Success);
         target.Job.FailedCount = jobTargets.Count(t => t.Status == JobTargetStatus.Failed);
@@ -199,13 +204,13 @@ public class DeploymentsController : ControllerBase
             target.Job.Status = DeploymentStatus.Running;
         }
 
-        // Log kaydÄ± ekle
+        // Log kaydı ekle
         var log = new DeploymentLog
         {
             Id = Guid.NewGuid(),
             JobTargetId = target.Id,
             Level = parsedStatus == JobTargetStatus.Failed ? "Error" : "Information",
-            Message = request.Message ?? $"Durum gÃ¼ncellendi: {request.Status}",
+            Message = request.Message ?? $"Durum güncellendi: {request.Status}",
             CreatedAt = DateTime.UtcNow
         };
         await _context.DeploymentLogs.AddAsync(log);

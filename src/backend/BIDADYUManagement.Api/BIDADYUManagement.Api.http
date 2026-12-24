@@ -1,6 +1,0 @@
-@BIDADYUManagement.Api_HostAddress = http://localhost:5189
-
-GET {{BIDADYUManagement.Api_HostAddress}}/weatherforecast/
-Accept: application/json
-
-###

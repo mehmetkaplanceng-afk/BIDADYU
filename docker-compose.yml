@@ -8,9 +8,12 @@ services:
       - "5000:5000"
     volumes:
       - bidadyu-data:/app/data
+      - bidadyu-packages:/app/wwwroot/storage
     environment:
       - ASPNETCORE_ENVIRONMENT=Production
       - ConnectionStrings__DefaultConnection=Data Source=/app/data/bidadyu.db
+      - JwtSettings__Secret=${JWT_SECRET:?.env dosyasında JWT_SECRET tanımlı değil (.env.example dosyasına bakın)}
+      - Admin__InitialPassword=${ADMIN_INITIAL_PASSWORD:-}
     restart: always
     networks:
       - bidadyu-network
@@ -35,10 +38,9 @@ services:
     networks:
       - bidadyu-network
 
-
-
 volumes:
   bidadyu-data:
+  bidadyu-packages:
 
 networks:
   bidadyu-network:

@@ -26,8 +26,18 @@ builder.Services.AddScoped<BIDADYUManagement.Application.Auth.Services.IPassword
 builder.Services.AddScoped<BIDADYUManagement.Application.Common.Interfaces.IStorageService, BIDADYUManagement.Infrastructure.Services.LocalStorageService>();
 
 // Configure JWT Authentication
-var jwtSecret = builder.Configuration["JwtSettings:Secret"] ?? "DefaultSecretShouldBeChanged!!!";
-var key = System.Text.Encoding.ASCII.GetBytes(jwtSecret);
+var jwtSecret = builder.Configuration["JwtSettings:Secret"];
+if (string.IsNullOrWhiteSpace(jwtSecret) && builder.Environment.IsDevelopment())
+{
+    // Geliştirmede her başlatmada yeni anahtar: oturumlar yeniden başlatınca kapanır.
+    jwtSecret = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(48));
+    builder.Configuration["JwtSettings:Secret"] = jwtSecret;
+}
+if (jwtSecret is null || jwtSecret.Length < 32)
+{
+    throw new InvalidOperationException("JwtSettings:Secret tanımlı değil veya 32 karakterden kısa.");
+}
+var key = System.Text.Encoding.UTF8.GetBytes(jwtSecret);
 
 builder.Services.AddAuthentication(Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
@@ -94,7 +104,10 @@ using (var scope = app.Services.CreateScope())
         }
         
         // Seed initial data
-        await BIDADYUManagement.Infrastructure.Data.Seeders.DataSeeder.SeedAsync(context);
+        await BIDADYUManagement.Infrastructure.Data.Seeders.DataSeeder.SeedAsync(
+            context,
+            builder.Configuration["Admin:InitialPassword"],
+            services.GetRequiredService<ILogger<Program>>());
     }
     catch (Exception ex)
     {

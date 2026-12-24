@@ -1,4 +1,5 @@
-﻿using BIDADYUManagement.Application.Auth.Dtos;
+using System.Security.Claims;
+using BIDADYUManagement.Application.Auth.Dtos;
 using BIDADYUManagement.Application.Auth.Services;
 using BIDADYUManagement.Domain.Entities.Auth;
 using BIDADYUManagement.Infrastructure.Data;
@@ -12,62 +13,38 @@ namespace BIDADYUManagement.Api.Controllers;
 [ApiController]
 public class AuthController : ControllerBase
 {
+    // Eski sürümlerin kurulum şifresi; kaynak kodda yayımlandığı için güvenli sayılmaz.
+    private const string PublishedDefaultPassword = "Admin123!";
+    private const int MinPasswordLength = 10;
+
     private readonly ApplicationDbContext _context;
     private readonly ITokenService _tokenService;
     private readonly IPasswordService _passwordService;
+    private readonly IConfiguration _configuration;
 
-    public AuthController(ApplicationDbContext context, ITokenService tokenService, IPasswordService passwordService)
+    public AuthController(ApplicationDbContext context, ITokenService tokenService, IPasswordService passwordService, IConfiguration configuration)
     {
         _context = context;
         _tokenService = tokenService;
         _passwordService = passwordService;
+        _configuration = configuration;
     }
 
     [HttpPost("login")]
     [AllowAnonymous]
     public async Task<ActionResult<AuthResponseDto>> Login([FromBody] LoginRequestDto request)
     {
-        var user = await _context.Users
-            .Include(u => u.UserRoles)
-            .ThenInclude(ur => ur.Role)
-            .FirstOrDefaultAsync(u => u.Username == request.Username && u.IsActive);
+        var user = await UsersWithRoles().FirstOrDefaultAsync(u => u.Username == request.Username && u.IsActive);
 
         if (user == null || !_passwordService.VerifyPassword(request.Password, user.PasswordHash))
         {
-            return Unauthorized(new { Message = "GeÃ§ersiz kullanÄ±cÄ± adÄ± veya ÅŸifre" });
+            return Unauthorized(new { Message = "Kullanıcı adı veya şifre hatalı." });
         }
 
-        var roles = user.UserRoles.Select(ur => ur.Role.Name).ToList();
-        var accessToken = _tokenService.GenerateAccessToken(user, roles);
-        var refreshTokenString = _tokenService.GenerateRefreshToken();
-
-        // Save refresh token
-        var refreshToken = new RefreshToken
-        {
-            Id = Guid.NewGuid(),
-            UserId = user.Id,
-            Token = refreshTokenString,
-            ExpiresAt = DateTime.UtcNow.AddDays(7)
-        };
-        
-        await _context.RefreshTokens.AddAsync(refreshToken);
+        var response = IssueTokens(user);
+        response.MustChangePassword = request.Password == PublishedDefaultPassword;
         await _context.SaveChangesAsync();
-
-        return Ok(new AuthResponseDto
-        {
-            AccessToken = accessToken,
-            RefreshToken = refreshTokenString,
-            ExpiresAt = DateTime.UtcNow.AddMinutes(15), // matches config
-            User = new UserDto
-            {
-                Id = user.Id,
-                Username = user.Username,
-                Email = user.Email,
-                FirstName = user.FirstName,
-                LastName = user.LastName,
-                Roles = roles
-            }
-        });
+        return Ok(response);
     }
 
     [HttpPost("refresh")]
@@ -82,42 +59,78 @@ public class AuthController : ControllerBase
 
         if (activeToken == null || !activeToken.User.IsActive)
         {
-            return Unauthorized(new { Message = "GeÃ§ersiz veya sÃ¼resi dolmuÅŸ token" });
+            return Unauthorized(new { Message = "Oturum geçersiz veya süresi dolmuş." });
         }
 
-        // Revoke the old one
-                activeToken.RevokedAt = DateTime.UtcNow;
+        var response = IssueTokens(activeToken.User);
+        activeToken.RevokedAt = DateTime.UtcNow;
+        activeToken.RevokedReason = "Yenilendi";
+        activeToken.ReplacedByToken = response.RefreshToken;
+        await _context.SaveChangesAsync();
+        return Ok(response);
+    }
 
-        var roles = activeToken.User.UserRoles.Select(ur => ur.Role.Name).ToList();
-        var newAccessToken = _tokenService.GenerateAccessToken(activeToken.User, roles);
-        var newRefreshTokenString = _tokenService.GenerateRefreshToken();
+    [HttpPost("change-password")]
+    [Authorize]
+    public async Task<ActionResult<AuthResponseDto>> ChangePassword([FromBody] ChangePasswordRequestDto request)
+    {
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId)) return Unauthorized();
+        var user = await UsersWithRoles().FirstOrDefaultAsync(u => u.Id == userId && u.IsActive);
+        if (user == null) return Unauthorized();
 
-        var newRefreshToken = new RefreshToken
+        if (!_passwordService.VerifyPassword(request.CurrentPassword, user.PasswordHash))
+            return BadRequest(new { Message = "Mevcut şifre hatalı." });
+        if (request.NewPassword.Length < MinPasswordLength)
+            return BadRequest(new { Message = $"Yeni şifre en az {MinPasswordLength} karakter olmalı." });
+        if (request.NewPassword == request.CurrentPassword)
+            return BadRequest(new { Message = "Yeni şifre mevcut şifreden farklı olmalı." });
+
+        user.PasswordHash = _passwordService.HashPassword(request.NewPassword);
+
+        // Diğer cihazlardaki oturumları kapat
+        var now = DateTime.UtcNow;
+        foreach (var token in await _context.RefreshTokens.Where(rt => rt.UserId == userId && rt.RevokedAt == null).ToListAsync())
+        {
+            token.RevokedAt = now;
+            token.RevokedReason = "Şifre değiştirildi";
+        }
+
+        var response = IssueTokens(user);
+        await _context.SaveChangesAsync();
+        return Ok(response);
+    }
+
+    private IQueryable<User> UsersWithRoles() =>
+        _context.Users.Include(u => u.UserRoles).ThenInclude(ur => ur.Role);
+
+    /// <summary>Token çifti üretir ve yenileme token'ını ekler; kaydetmek çağırana aittir.</summary>
+    private AuthResponseDto IssueTokens(User user)
+    {
+        var roles = user.UserRoles.Select(ur => ur.Role.Name).ToList();
+        var refreshToken = _tokenService.GenerateRefreshToken();
+
+        _context.RefreshTokens.Add(new RefreshToken
         {
             Id = Guid.NewGuid(),
-            UserId = activeToken.UserId,
-            Token = newRefreshTokenString,
-            ExpiresAt = DateTime.UtcNow.AddDays(7)
-        };
+            UserId = user.Id,
+            Token = refreshToken,
+            ExpiresAt = DateTime.UtcNow.AddDays(_configuration.GetValue("JwtSettings:RefreshTokenExpirationDays", 7))
+        });
 
-        await _context.RefreshTokens.AddAsync(newRefreshToken);
-        await _context.SaveChangesAsync();
-
-        return Ok(new AuthResponseDto
+        return new AuthResponseDto
         {
-            AccessToken = newAccessToken,
-            RefreshToken = newRefreshTokenString,
-            ExpiresAt = DateTime.UtcNow.AddMinutes(15),
+            AccessToken = _tokenService.GenerateAccessToken(user, roles),
+            RefreshToken = refreshToken,
+            ExpiresAt = DateTime.UtcNow.AddMinutes(_configuration.GetValue("JwtSettings:AccessTokenExpirationMinutes", 15)),
             User = new UserDto
             {
-                Id = activeToken.User.Id,
-                Username = activeToken.User.Username,
-                Email = activeToken.User.Email,
-                FirstName = activeToken.User.FirstName,
-                LastName = activeToken.User.LastName,
+                Id = user.Id,
+                Username = user.Username,
+                Email = user.Email,
+                FirstName = user.FirstName,
+                LastName = user.LastName,
                 Roles = roles
             }
-        });
+        };
     }
 }
-

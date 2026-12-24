@@ -9,7 +9,6 @@ public class LocalStorageService : IStorageService
 
     public LocalStorageService()
     {
-        // Diskinizde tahsis edilen merkezi bulut depolama dizini
         _baseStoragePath = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "storage", "packages");
         if (!Directory.Exists(_baseStoragePath))
         {
@@ -47,7 +46,7 @@ public class LocalStorageService : IStorageService
 
     public string GetPhysicalPath(string relativePath)
     {
-        return Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", relativePath.Replace("/", "\\"));
+        return Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", relativePath);
     }
 
     private string ComputeSha256(string filePath)

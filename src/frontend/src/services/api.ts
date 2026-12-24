@@ -1,10 +1,25 @@
 import axios, { type InternalAxiosRequestConfig } from 'axios';
+import type { User } from './types';
 
-const baseURL = import.meta.env.VITE_API_URL || '/api';
+const baseURL = '/api';
 
 export const AUTH_EXPIRED_EVENT = 'bidadyu:auth-expired';
 
+// Bu adreslerde 401, süresi dolmuş oturum anlamına gelmez
+const PUBLIC_URLS = ['/Auth/login', '/Auth/refresh'];
+
 const api = axios.create({ baseURL });
+
+export const saveSession = (data: any) => {
+  localStorage.setItem('token', data.accessToken);
+  localStorage.setItem('refreshToken', data.refreshToken);
+  localStorage.setItem('user', JSON.stringify({ ...data.user, mustChangePassword: data.mustChangePassword }));
+};
+
+export const getUser = (): User | null => {
+  const user = localStorage.getItem('user');
+  return localStorage.getItem('token') && user ? JSON.parse(user) : null;
+};
 
 export const clearSession = () => {
   localStorage.removeItem('token');
@@ -41,7 +56,7 @@ const refreshSession = async (): Promise<string | null> => {
 
 api.interceptors.response.use(undefined, async (error) => {
   const config = error.config as (InternalAxiosRequestConfig & { retried?: boolean }) | undefined;
-  if (error.response?.status !== 401 || !config || config.retried || config.url?.startsWith('/Auth/')) {
+  if (error.response?.status !== 401 || !config || config.retried || PUBLIC_URLS.includes(config.url ?? '')) {
     throw error;
   }
   config.retried = true;
@@ -61,9 +76,12 @@ api.interceptors.response.use(undefined, async (error) => {
   return api(config);
 });
 
-export const getComputers = () => api.get('/Computers');
-export const getSoftware = () => api.get('/Software');
-export const getDeployments = () => api.get('/Deployments');
-export const approveAgent = (id: string) => api.post(`/Computers/approve-agent/${id}`);
+/** Sunucunun açıklaması varsa onu, yoksa verilen metni döner. */
+export const errorText = (err: unknown, fallback: string): string => {
+  if (!axios.isAxiosError(err)) return fallback;
+  if (!err.response) return 'Sunucuya ulaşılamıyor.';
+  if (err.response.status === 403) return 'Bu işlem için yetkiniz yok.';
+  return err.response.data?.message ?? fallback;
+};
 
 export default api;
