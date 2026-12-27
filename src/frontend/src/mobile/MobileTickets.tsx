@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Button, Segmented, Spin } from 'antd';
 import { LoadError } from '../components/Page';
 import { TicketStatus } from '../components/Status';
+import { usePermissions } from '../hooks/usePermissions';
 import type { TicketActions } from '../hooks/useTickets';
 import { plainText, timeAgo } from '../lib/format';
 import type { Ticket } from '../services/types';
@@ -9,6 +10,7 @@ import type { Ticket } from '../services/types';
 export const MobileTickets: React.FC<{ tickets: TicketActions }> = ({ tickets }) => {
   const [filter, setFilter] = useState<'open' | 'done'>('open');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const { canOperate } = usePermissions();
   const { open, done, loading, failed, setStatus } = tickets;
   const visible = filter === 'open' ? open : done;
 
@@ -46,7 +48,7 @@ export const MobileTickets: React.FC<{ tickets: TicketActions }> = ({ tickets })
             <TicketStatus status={t.status} />
             {timeAgo(t.createdAt)}
           </div>
-          {t.status !== 'Completed' && (
+          {canOperate && t.status !== 'Completed' && (
             <div className="row-actions">
               <Button
                 type={t.status === 'Pending' ? 'primary' : 'default'}

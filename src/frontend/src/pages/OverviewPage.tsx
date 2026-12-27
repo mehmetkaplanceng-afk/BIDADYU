@@ -3,6 +3,7 @@ import { Button, Spin } from 'antd';
 import { CheckOutlined } from '@ant-design/icons';
 import { Page } from '../components/Page';
 import { useAuthConfig } from '../hooks/useAuthConfig';
+import { usePermissions } from '../hooks/usePermissions';
 import { useResource } from '../hooks/useResource';
 import type { TicketActions } from '../hooks/useTickets';
 import { parseUtc } from '../lib/format';
@@ -17,13 +18,14 @@ interface Props {
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 
 export const OverviewPage: React.FC<Props> = ({ user, tickets, onChangeEmail }) => {
+  const { canOperate, isSuperAdmin } = usePermissions();
   const computers = useResource<Computer[]>('/Computers', 15_000);
-  const deployments = useResource<Deployment[]>('/Deployments', 15_000);
+  const deployments = useResource<Deployment[]>(canOperate ? '/Deployments' : null, 15_000);
   const config = useAuthConfig();
-  const emailNotSetUp = user.roles.includes('SuperAdmin') && config?.passwordResetEnabled === false;
+  const emailNotSetUp = isSuperAdmin && config?.passwordResetEnabled === false;
   const packages = useResource<Package[]>('/Packages');
 
-  const ready = !tickets.loading && [computers, deployments, packages].every((r) => r.data || r.failed);
+  const ready = !tickets.loading && [computers, packages, ...(canOperate ? [deployments] : [])].every((r) => r.data || r.failed);
   const all = computers.data ?? [];
   const pending = all.filter((c) => c.status === 'Pending').length;
   const online = all.filter((c) => c.status === 'Online').length;
@@ -63,7 +65,7 @@ export const OverviewPage: React.FC<Props> = ({ user, tickets, onChangeEmail }) 
           : 'Sizi bekleyen işler ve kısayollar'
       }
       failed={failed}
-      actions={<Button type="primary" href="#dagitimlar?yeni=1">Program kur</Button>}
+      actions={canOperate && <Button type="primary" href="#dagitimlar?yeni=1">Program kur</Button>}
     >
       {!ready ? (
         <Spin style={{ display: 'block', margin: '48px auto' }} />
@@ -81,8 +83,8 @@ export const OverviewPage: React.FC<Props> = ({ user, tickets, onChangeEmail }) 
               )}
               {pending > 0 && (
                 <li>
-                  {pending} bilgisayar onayınızı bekliyor
-                  <Button href="#bilgisayarlar?durum=Pending">İncele ve onayla</Button>
+                  {pending} bilgisayar onay bekliyor
+                  <Button href="#bilgisayarlar?durum=Pending">{canOperate ? 'İncele ve onayla' : 'Listeye bak'}</Button>
                 </li>
               )}
               {failedJobs.slice(0, 5).map((d) => (
@@ -106,7 +108,7 @@ export const OverviewPage: React.FC<Props> = ({ user, tickets, onChangeEmail }) 
             </ul>
           </section>
 
-          {!failed && steps.some((s) => !s.done) && (
+          {canOperate && !failed && steps.some((s) => !s.done) && (
             <section className="panel">
               <h2 className="section-title">Uzaktan program kurmak için</h2>
               <ol className="steps">

@@ -10,6 +10,8 @@ public class User : SoftDeletableEntity
     public string FirstName { get; set; } = string.Empty;
     public string LastName { get; set; } = string.Empty;
     public bool IsActive { get; set; } = true;
+    /// <summary>Şifreyi yönetici verdiyse kullanıcı ilk girişte değiştirir</summary>
+    public bool MustChangePassword { get; set; }
     public DateTime? LastLoginAt { get; set; }
 
     // Navigation

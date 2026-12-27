@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
 import { Button, Form, Input, Modal, Popconfirm, Table, message } from 'antd';
 import { Empty, Page } from '../components/Page';
+import { usePermissions } from '../hooks/usePermissions';
 import { useResource } from '../hooks/useResource';
 import api, { errorText } from '../services/api';
 import type { Software } from '../services/types';
 
 export const SoftwarePage: React.FC = () => {
   const { data, failed, reload } = useResource<Software[]>('/Software');
+  const { canOperate, canAdminister } = usePermissions();
   const [adding, setAdding] = useState(false);
   const [versionOf, setVersionOf] = useState<Software | null>(null);
   const [saving, setSaving] = useState(false);
@@ -33,7 +35,7 @@ export const SoftwarePage: React.FC = () => {
       title="Yazılımlar"
       description="Dağıtabileceğiniz programların listesi. Paket yüklerken de yeni program ekleyebilirsiniz."
       failed={failed}
-      actions={<Button type="primary" onClick={() => setAdding(true)}>Yazılım ekle</Button>}
+      actions={canOperate && <Button type="primary" onClick={() => setAdding(true)}>Yazılım ekle</Button>}
     >
       <Table<Software>
         size="middle"
@@ -41,7 +43,7 @@ export const SoftwarePage: React.FC = () => {
         loading={!data && !failed}
         dataSource={data ?? []}
         pagination={{ pageSize: 20, hideOnSinglePage: true }}
-        locale={{ emptyText: <Empty action={<Button onClick={() => setAdding(true)}>Yazılım ekle</Button>}>Henüz yazılım eklenmedi.</Empty> }}
+        locale={{ emptyText: <Empty action={canOperate && <Button onClick={() => setAdding(true)}>Yazılım ekle</Button>}>Henüz yazılım eklenmedi.</Empty> }}
         columns={[
           {
             title: 'Yazılım',
@@ -72,18 +74,20 @@ export const SoftwarePage: React.FC = () => {
           {
             width: 190,
             align: 'right',
-            render: (_, s) => (
-              <span className="row-actions" style={{ justifyContent: 'flex-end' }}>
+            render: (_, s) => canOperate && (
+              <span className="row-actions row-actions-end">
                 <Button onClick={() => setVersionOf(s)}>Sürüm ekle</Button>
-                <Popconfirm
-                  title={`${s.name} silinsin mi?`}
-                  description="Sürümleri ve paket kayıtları da silinir."
-                  okText="Sil"
-                  cancelText="Vazgeç"
-                  onConfirm={() => run(() => api.delete(`/Software/${s.id}`), 'Yazılım silindi.', 'Yazılım silinemedi.')}
-                >
-                  <Button>Sil</Button>
-                </Popconfirm>
+                {canAdminister && (
+                  <Popconfirm
+                    title={`${s.name} silinsin mi?`}
+                    description="Sürümleri ve paket kayıtları da silinir."
+                    okText="Sil"
+                    cancelText="Vazgeç"
+                    onConfirm={() => run(() => api.delete(`/Software/${s.id}`), 'Yazılım silindi.', 'Yazılım silinemedi.')}
+                  >
+                    <Button>Sil</Button>
+                  </Popconfirm>
+                )}
               </span>
             ),
           },

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Button, Popconfirm, Segmented, Table } from 'antd';
+import { usePermissions } from '../hooks/usePermissions';
 import type { TicketActions } from '../hooks/useTickets';
 import { Page } from '../components/Page';
 import { TicketStatus } from '../components/Status';
@@ -8,6 +9,7 @@ import type { Ticket } from '../services/types';
 
 export const TicketsPage: React.FC<{ tickets: TicketActions }> = ({ tickets }) => {
   const [filter, setFilter] = useState<'open' | 'done'>('open');
+  const { canOperate } = usePermissions();
   const { open, done, loading, failed, setStatus, remove } = tickets;
 
   return (
@@ -53,7 +55,7 @@ export const TicketsPage: React.FC<{ tickets: TicketActions }> = ({ tickets }) =
             width: 200,
             align: 'right',
             render: (_, t) =>
-              t.status === 'Completed' ? (
+              !canOperate ? null : t.status === 'Completed' ? (
                 <Popconfirm title="Talep silinsin mi?" okText="Sil" cancelText="Vazgeç" onConfirm={() => remove(t)}>
                   <Button>Sil</Button>
                 </Popconfirm>

@@ -4,6 +4,7 @@ import { ApproveButton } from '../components/ApproveButton';
 import { InstalledSoftwareList } from '../components/InstalledSoftwareList';
 import { Empty, Page } from '../components/Page';
 import { ComputerStatus } from '../components/Status';
+import { usePermissions } from '../hooks/usePermissions';
 import { useResource } from '../hooks/useResource';
 import { formatDateTime, formatOs, matches, timeAgo } from '../lib/format';
 import api, { errorText } from '../services/api';
@@ -16,6 +17,7 @@ export const ComputersPage: React.FC<{ initialStatus?: string }> = ({ initialSta
   const [selectedIds, setSelectedIds] = useState<React.Key[]>([]);
   const [openId, setOpenId] = useState<string | null>(null);
 
+  const { canOperate } = usePermissions();
   const all = data ?? [];
   const count = (s: string) => all.filter((c) => c.status === s).length;
   const opened = all.find((c) => c.id === openId);
@@ -85,7 +87,7 @@ export const ComputersPage: React.FC<{ initialStatus?: string }> = ({ initialSta
         rowKey="id"
         loading={!data && !failed}
         dataSource={visible}
-        rowSelection={{ selectedRowKeys: selectedIds, onChange: setSelectedIds }}
+        rowSelection={canOperate ? { selectedRowKeys: selectedIds, onChange: setSelectedIds } : undefined}
         pagination={{ defaultPageSize: 20, hideOnSinglePage: true }}
         locale={{ emptyText: (
             <Empty>
@@ -137,14 +139,16 @@ export const ComputersPage: React.FC<{ initialStatus?: string }> = ({ initialSta
             </dl>
             <div className="row-actions" style={{ marginBottom: 28 }}>
               <ApproveButton computer={opened} onDone={reload} />
-              <Popconfirm
-                title={`${opened.hostname} silinsin mi?`}
-                okText="Sil"
-                cancelText="Vazgeç"
-                onConfirm={() => remove([opened.id])}
-              >
-                <Button danger>Bilgisayarı sil</Button>
-              </Popconfirm>
+              {canOperate && (
+                <Popconfirm
+                  title={`${opened.hostname} silinsin mi?`}
+                  okText="Sil"
+                  cancelText="Vazgeç"
+                  onConfirm={() => remove([opened.id])}
+                >
+                  <Button danger>Bilgisayarı sil</Button>
+                </Popconfirm>
+              )}
             </div>
             <h2 className="section-title">Kurulu yazılımlar</h2>
             <InstalledSoftwareList key={opened.id} computerId={opened.id} />

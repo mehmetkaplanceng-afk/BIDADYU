@@ -83,3 +83,16 @@ export interface User {
   roles: string[];
   mustChangePassword: boolean;
 }
+
+/** Kullanıcılar sayfasındaki hesap */
+export interface Account {
+  id: string;
+  username: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  isActive: boolean;
+  lastLoginAt: string | null;
+  mustChangePassword: boolean;
+  roles: string[];
+}

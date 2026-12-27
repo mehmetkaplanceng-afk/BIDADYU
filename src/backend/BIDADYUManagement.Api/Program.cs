@@ -57,6 +57,26 @@ builder.Services.AddAuthentication(Microsoft.AspNetCore.Authentication.JwtBearer
             ValidateLifetime = true,
             ClockSkew = TimeSpan.Zero
         };
+        // Kapatılan hesap ve değişen yetki, token süresinin dolmasını beklemeden geçerli olsun.
+        // 401 alan panel oturumu yeniler; hesap açıksa yeni yetkileriyle devam eder.
+        options.Events = new Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var principal = context.Principal!;
+                var userId = principal.GetUserId();
+                var user = await context.HttpContext.RequestServices.GetRequiredService<ApplicationDbContext>().Users
+                    .Where(u => u.Id == userId && u.IsActive)
+                    .Select(u => new { u.MustChangePassword, Roles = u.UserRoles.Select(ur => ur.Role.Name).ToList() })
+                    .FirstOrDefaultAsync();
+                var tokenRoles = principal.FindAll(System.Security.Claims.ClaimTypes.Role).Select(c => c.Value);
+                if (user == null || !user.Roles.ToHashSet().SetEquals(tokenRoles)
+                    || (user.MustChangePassword && !principal.HasClaim(ITokenService.MustChangePasswordClaim, "true")))
+                {
+                    context.Fail("Hesap kapatılmış veya yetkileri değişmiş.");
+                }
+            }
+        };
     });
 
 // 3. Configure Database

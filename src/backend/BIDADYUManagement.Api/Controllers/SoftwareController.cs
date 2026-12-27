@@ -43,7 +43,7 @@ public class SoftwareController : ControllerBase
     }
 
     [HttpPost]
-    [Authorize(Roles = Roles.SuperAdmin + "," + Roles.SystemAdmin)]
+    [Authorize(Roles = Roles.SuperAdmin + "," + Roles.SystemAdmin + "," + Roles.ITOperator)]
     public async Task<IActionResult> Create([FromBody] CreateSoftwareRequest request)
     {
         var software = new Software
@@ -82,7 +82,7 @@ public class SoftwareController : ControllerBase
     }
 
     [HttpPost("{softwareId}/versions")]
-    [Authorize(Roles = Roles.SuperAdmin + "," + Roles.SystemAdmin)]
+    [Authorize(Roles = Roles.SuperAdmin + "," + Roles.SystemAdmin + "," + Roles.ITOperator)]
     public async Task<IActionResult> AddVersion(Guid softwareId, [FromBody] AddVersionRequest request)
     {
         var software = await _context.Softwares.Include(s => s.Versions).FirstOrDefaultAsync(s => s.Id == softwareId);

@@ -6,8 +6,11 @@ export const formatDateTime = (value: string) =>
   parseUtc(value).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' });
 
 export const timeAgo = (value: string) => {
-  const minutes = Math.floor((Date.now() - parseUtc(value).getTime()) / 60_000);
-  if (minutes < 1) return 'az önce';
+  const seconds = Math.floor((Date.now() - parseUtc(value).getTime()) / 1000);
+  const minutes = Math.floor(seconds / 60);
+  // Bilgisayar 35 saniye sonra çevrimdışı sayılır; "az önce" yazmak onunla çelişirdi
+  if (seconds < 30) return 'az önce';
+  if (minutes < 1) return `${seconds} sn önce`;
   if (minutes < 60) return `${minutes} dk önce`;
   if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} sa önce`;
   return parseUtc(value).toLocaleDateString('tr-TR', { dateStyle: 'medium' });
@@ -15,6 +18,7 @@ export const timeAgo = (value: string) => {
 
 export const formatSize = (bytes: number) => {
   const mb = bytes / 1024 / 1024;
+  if (mb < 1) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   const [value, unit] = mb >= 1024 ? [mb / 1024, 'GB'] : [mb, 'MB'];
   return `${value.toLocaleString('tr-TR', { maximumFractionDigits: 1 })} ${unit}`;
 };

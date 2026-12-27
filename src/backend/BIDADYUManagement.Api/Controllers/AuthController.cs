@@ -211,6 +211,7 @@ public class AuthController : ControllerBase
         if (claimed == 0) return invalidLink;
 
         user.PasswordHash = _passwordService.HashPassword(request.NewPassword);
+        user.MustChangePassword = false;
         await RevokeSessionsAsync(user.Id, "Şifre sıfırlandı");
         Audit(user, "PASSWORD_RESET");
         await _context.SaveChangesAsync();
@@ -230,6 +231,7 @@ public class AuthController : ControllerBase
         if (CheckNewPassword(request.NewPassword, user) is { } problem) return BadRequest(new { Message = problem });
 
         user.PasswordHash = _passwordService.HashPassword(request.NewPassword);
+        user.MustChangePassword = false;
         await RevokeSessionsAsync(user.Id, "Şifre değiştirildi");
         await _context.PasswordResetTokens.Where(t => t.UserId == user.Id).ExecuteDeleteAsync();
         Audit(user, "PASSWORD_CHANGE");
@@ -348,7 +350,7 @@ public class AuthController : ControllerBase
     {
         var roles = user.UserRoles.Select(ur => ur.Role.Name).ToList();
         var refreshToken = _tokenService.GenerateRefreshToken();
-        var mustChangePassword = _passwordService.VerifyPassword(PublishedDefaultPassword, user.PasswordHash);
+        var mustChangePassword = user.MustChangePassword || _passwordService.VerifyPassword(PublishedDefaultPassword, user.PasswordHash);
 
         _context.RefreshTokens.Add(new RefreshToken
         {

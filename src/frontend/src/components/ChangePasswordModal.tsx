@@ -5,7 +5,7 @@ import api, { errorText, saveSession } from '../services/api';
 
 interface Props {
   open: boolean;
-  /** Kurulum şifresiyle girildiyse şifre değişmeden panel kullanılamaz */
+  /** Kurulum şifresi veya yöneticinin verdiği geçici şifreyle girildi; değişmeden panel kullanılamaz */
   forced: boolean;
   onClose: () => void;
   onChanged: () => void;
@@ -53,7 +53,7 @@ export const ChangePasswordModal: React.FC<Props> = ({ open, forced, onClose, on
       ]}
     >
       {forced && (
-        <p>Bu hesap herkesin bildiği kurulum şifresini kullanıyor. Devam etmek için yeni bir şifre belirleyin.</p>
+        <p>Şu anki şifreniz geçici. Devam etmek için yalnızca sizin bildiğiniz bir şifre belirleyin.</p>
       )}
       <Form form={form} layout="vertical" onFinish={submit} requiredMark={false} preserve={false}>
         <Form.Item name="currentPassword" label="Mevcut şifre" rules={[{ required: true, message: 'Mevcut şifrenizi girin.' }]}>

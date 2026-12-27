@@ -1,5 +1,4 @@
 using System.Net.Mail;
-using System.Security.Claims;
 using BIDADYUManagement.Api.Security;
 using BIDADYUManagement.Domain.Entities.System;
 using BIDADYUManagement.Domain.Enums;
@@ -148,19 +147,11 @@ public class SettingsController : ControllerBase
         return await SavedAsync("RECAPTCHA_SETTINGS_DELETE");
     }
 
-    private Guid? UserId => Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
+    private Guid? UserId => User.GetUserId();
 
     private async Task<IActionResult> SavedAsync(string action)
     {
-        _context.AuditLogs.Add(new AuditLog
-        {
-            UserId = UserId,
-            UserName = User.Identity?.Name ?? "",
-            Action = action,
-            EntityType = nameof(SystemSetting),
-            IpAddress = Request.Headers["X-Real-IP"].FirstOrDefault() ?? HttpContext.Connection.RemoteIpAddress?.ToString(),
-            UserAgent = Request.Headers.UserAgent.ToString()
-        });
+        _context.AddAudit(HttpContext, action, nameof(SystemSetting));
         await _context.SaveChangesAsync();
         return NoContent();
     }

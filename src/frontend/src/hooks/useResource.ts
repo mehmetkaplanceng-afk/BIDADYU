@@ -9,13 +9,14 @@ export interface Resource<T> {
   reload: () => Promise<void>;
 }
 
-/** Adresi yükler ve sayfa görünürken verilen aralıkla yeniler. */
-export const useResource = <T>(url: string, intervalMs?: number): Resource<T> => {
+/** Adresi yükler ve sayfa görünürken verilen aralıkla yeniler. Adres null ise istek göndermez. */
+export const useResource = <T>(url: string | null, intervalMs?: number): Resource<T> => {
   const [data, setData] = useState<T | null>(null);
   const [failed, setFailed] = useState(false);
   const latest = useRef(0);
 
   const reload = useCallback(async () => {
+    if (!url) return;
     const request = ++latest.current;
     try {
       const res = await api.get<T>(url);

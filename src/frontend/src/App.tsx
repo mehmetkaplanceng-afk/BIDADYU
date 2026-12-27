@@ -9,6 +9,7 @@ import {
   MoreOutlined,
   SendOutlined,
   SettingOutlined,
+  TeamOutlined,
 } from '@ant-design/icons';
 import trTR from 'antd/locale/tr_TR';
 import bidbLogo from './assets/bidb.png';
@@ -16,6 +17,7 @@ import { ChangePasswordModal } from './components/ChangePasswordModal';
 import { EmailModal } from './components/EmailModal';
 import { useRoute } from './hooks/useHash';
 import { useIsMobile } from './hooks/useIsMobile';
+import { PermissionsContext } from './hooks/usePermissions';
 import { useTickets, type TicketActions } from './hooks/useTickets';
 import { MobileComputers } from './mobile/MobileComputers';
 import { MobileTickets } from './mobile/MobileTickets';
@@ -28,19 +30,30 @@ import { PackagesPage } from './pages/PackagesPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SoftwarePage } from './pages/SoftwarePage';
+import { UsersPage } from './pages/UsersPage';
 import { TicketsPage } from './pages/TicketsPage';
+import { permissions, roleLabel } from './lib/permissions';
 import { AUTH_EXPIRED_EVENT, USER_CHANGED_EVENT, getUser, logout as endSession } from './services/api';
 import type { User } from './services/types';
 import { theme } from './theme';
 
-const PAGES = [
+interface PageLink {
+  key: string;
+  label: string;
+  icon: React.ReactNode;
+  /** Bu izin yoksa menüde görünmez */
+  needs?: keyof ReturnType<typeof permissions>;
+}
+
+const PAGES: PageLink[] = [
   { key: 'genel', label: 'Genel bakış', icon: <HomeOutlined /> },
   { key: 'talepler', label: 'Destek talepleri', icon: <CustomerServiceOutlined /> },
   { key: 'bilgisayarlar', label: 'Bilgisayarlar', icon: <DesktopOutlined /> },
   { key: 'yazilimlar', label: 'Yazılımlar', icon: <AppstoreOutlined /> },
   { key: 'paketler', label: 'Paketler', icon: <InboxOutlined /> },
-  { key: 'dagitimlar', label: 'Dağıtımlar', icon: <SendOutlined /> },
-  { key: 'ayarlar', label: 'Ayarlar', icon: <SettingOutlined />, role: 'SuperAdmin' },
+  { key: 'dagitimlar', label: 'Dağıtımlar', icon: <SendOutlined />, needs: 'canOperate' },
+  { key: 'kullanicilar', label: 'Kullanıcılar', icon: <TeamOutlined />, needs: 'canAdminister' },
+  { key: 'ayarlar', label: 'Ayarlar', icon: <SettingOutlined />, needs: 'isSuperAdmin' },
 ];
 
 interface ShellProps {
@@ -53,7 +66,7 @@ interface ShellProps {
 
 const DesktopShell: React.FC<ShellProps> = ({ user, tickets, onChangePassword, onChangeEmail, onLogout }) => {
   const { page: requested, params } = useRoute();
-  const pages = PAGES.filter((p) => !p.role || user.roles.includes(p.role));
+  const pages = PAGES.filter((p) => !p.needs || permissions(user)[p.needs]);
   const page = pages.some((p) => p.key === requested) ? requested : pages[0].key;
   // Bağlantıdaki parametreler sayfanın başlangıç durumudur; değişince sayfa baştan kurulur
   const routeKey = params.toString();
@@ -81,6 +94,7 @@ const DesktopShell: React.FC<ShellProps> = ({ user, tickets, onChangePassword, o
         </nav>
         <div className="account">
           <strong>{`${user.firstName} ${user.lastName}`.trim() || user.username}</strong>
+          <span className="cell-sub">{roleLabel(user.roles[0])}</span>
           <Button type="link" onClick={onChangeEmail}>E-posta adresi</Button>
           <Button type="link" onClick={onChangePassword}>Şifre değiştir</Button>
           <Button type="link" onClick={onLogout}>Çıkış yap</Button>
@@ -90,6 +104,7 @@ const DesktopShell: React.FC<ShellProps> = ({ user, tickets, onChangePassword, o
         {page === 'genel' && <OverviewPage user={user} tickets={tickets} onChangeEmail={onChangeEmail} />}
         {page === 'talepler' && <TicketsPage tickets={tickets} />}
         {page === 'bilgisayarlar' && <ComputersPage key={routeKey} initialStatus={params.get('durum') ?? undefined} />}
+        {page === 'kullanicilar' && <UsersPage me={user} />}
         {page === 'ayarlar' && <SettingsPage user={user} onChangeEmail={onChangeEmail} />}
         {page === 'yazilimlar' && <SoftwarePage />}
         {page === 'paketler' && <PackagesPage />}
@@ -149,7 +164,11 @@ const MobileShell: React.FC<ShellProps> = ({ tickets, onChangePassword, onChange
 const Panel: React.FC<Omit<ShellProps, 'tickets'>> = (props) => {
   const tickets = useTickets();
   const Shell = useIsMobile() ? MobileShell : DesktopShell;
-  return <Shell {...props} tickets={tickets} />;
+  return (
+    <PermissionsContext value={permissions(props.user)}>
+      <Shell {...props} tickets={tickets} />
+    </PermissionsContext>
+  );
 };
 
 const App: React.FC = () => {

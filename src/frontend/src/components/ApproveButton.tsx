@@ -1,5 +1,6 @@
 import React from 'react';
 import { Button, Popconfirm, message } from 'antd';
+import { usePermissions } from '../hooks/usePermissions';
 import api, { errorText } from '../services/api';
 import type { Computer } from '../services/types';
 
@@ -8,7 +9,8 @@ export const ApproveButton: React.FC<{ computer: Computer; onDone: () => Promise
   computer,
   onDone,
 }) => {
-  if (computer.status !== 'Pending' || !computer.agentId) return null;
+  const { canOperate } = usePermissions();
+  if (!canOperate || computer.status !== 'Pending' || !computer.agentId) return null;
 
   const approve = async () => {
     try {

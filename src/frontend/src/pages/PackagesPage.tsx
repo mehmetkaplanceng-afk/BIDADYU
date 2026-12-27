@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { AutoComplete, Button, Form, Input, Modal, Popconfirm, Progress, Select, Table, Upload, message } from 'antd';
 import { Empty, Page } from '../components/Page';
+import { usePermissions } from '../hooks/usePermissions';
 import { useResource } from '../hooks/useResource';
 import { formatDateTime, formatSize, matches } from '../lib/format';
 import api, { errorText } from '../services/api';
@@ -19,6 +20,7 @@ interface FormValues {
 
 export const PackagesPage: React.FC = () => {
   const packages = useResource<Package[]>('/Packages');
+  const { canOperate } = usePermissions();
   const software = useResource<Software[]>('/Software');
   const [editing, setEditing] = useState<Package | 'new' | null>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -106,7 +108,7 @@ export const PackagesPage: React.FC = () => {
       title="Paketler"
       description="Bilgisayarlara kurulacak programların kurulum dosyaları"
       failed={packages.failed}
-      actions={<Button type="primary" onClick={() => open('new')}>Paket yükle</Button>}
+      actions={canOperate && <Button type="primary" onClick={() => open('new')}>Paket yükle</Button>}
     >
       <Table<Package>
         size="middle"
@@ -114,7 +116,7 @@ export const PackagesPage: React.FC = () => {
         loading={!packages.data && !packages.failed}
         dataSource={packages.data ?? []}
         pagination={{ pageSize: 20, hideOnSinglePage: true }}
-        locale={{ emptyText: <Empty action={<Button onClick={() => open('new')}>Paket yükle</Button>}>Henüz paket yüklenmedi.</Empty> }}
+        locale={{ emptyText: <Empty action={canOperate && <Button onClick={() => open('new')}>Paket yükle</Button>}>Henüz paket yüklenmedi.</Empty> }}
         columns={[
           {
             title: 'Dosya',
@@ -133,8 +135,8 @@ export const PackagesPage: React.FC = () => {
           {
             width: 230,
             align: 'right',
-            render: (_, p) => (
-              <span className="row-actions" style={{ justifyContent: 'flex-end' }}>
+            render: (_, p) => canOperate && (
+              <span className="row-actions row-actions-end">
                 {p.fileSizeBytes > 0 && <Button href={`#dagitimlar?paket=${p.id}`} title="Bilgisayarlara kur">Kur</Button>}
                 <Button onClick={() => open(p)}>Düzenle</Button>
                 <Popconfirm title={`${p.fileName} silinsin mi?`} okText="Sil" cancelText="Vazgeç" onConfirm={() => remove(p)}>

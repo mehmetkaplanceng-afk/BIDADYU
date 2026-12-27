@@ -147,6 +147,34 @@ nav a {
   color: var(--ok);
 }
 
+.row-actions-end {
+  justify-content: flex-end;
+}
+
+.row-actions-line {
+  flex-wrap: nowrap;
+}
+
+.wrap {
+  overflow-wrap: anywhere;
+}
+
+.form-half {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.role-options {
+  display: grid;
+  gap: 10px;
+}
+
+/* Kart zaten çerçeveli; son satırın çizgisi fazla */
+.content .ant-table-tbody > tr:last-child > td {
+  border-bottom: 0;
+}
+
 .form-row {
   display: grid;
   grid-template-columns: 1fr 140px;
