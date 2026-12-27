@@ -1,42 +1,62 @@
 import React, { useEffect, useState } from 'react';
 import { Button, ConfigProvider, Dropdown, message } from 'antd';
-import { MoreOutlined } from '@ant-design/icons';
+import {
+  AppstoreOutlined,
+  CustomerServiceOutlined,
+  DesktopOutlined,
+  HomeOutlined,
+  InboxOutlined,
+  MoreOutlined,
+  SendOutlined,
+  SettingOutlined,
+} from '@ant-design/icons';
 import trTR from 'antd/locale/tr_TR';
 import bidbLogo from './assets/bidb.png';
 import { ChangePasswordModal } from './components/ChangePasswordModal';
-import { useHash } from './hooks/useHash';
+import { EmailModal } from './components/EmailModal';
+import { useRoute } from './hooks/useHash';
 import { useIsMobile } from './hooks/useIsMobile';
 import { useTickets, type TicketActions } from './hooks/useTickets';
 import { MobileComputers } from './mobile/MobileComputers';
 import { MobileTickets } from './mobile/MobileTickets';
 import { ComputersPage } from './pages/ComputersPage';
 import { DeploymentsPage } from './pages/DeploymentsPage';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { LoginPage } from './pages/LoginPage';
+import { OverviewPage } from './pages/OverviewPage';
 import { PackagesPage } from './pages/PackagesPage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
+import { SettingsPage } from './pages/SettingsPage';
 import { SoftwarePage } from './pages/SoftwarePage';
 import { TicketsPage } from './pages/TicketsPage';
-import { AUTH_EXPIRED_EVENT, clearSession, getUser } from './services/api';
+import { AUTH_EXPIRED_EVENT, USER_CHANGED_EVENT, getUser, logout as endSession } from './services/api';
 import type { User } from './services/types';
 import { theme } from './theme';
 
 const PAGES = [
-  { key: 'talepler', label: 'Destek talepleri' },
-  { key: 'bilgisayarlar', label: 'Bilgisayarlar' },
-  { key: 'yazilimlar', label: 'Yazılımlar' },
-  { key: 'paketler', label: 'Paketler' },
-  { key: 'dagitimlar', label: 'Dağıtımlar' },
+  { key: 'genel', label: 'Genel bakış', icon: <HomeOutlined /> },
+  { key: 'talepler', label: 'Destek talepleri', icon: <CustomerServiceOutlined /> },
+  { key: 'bilgisayarlar', label: 'Bilgisayarlar', icon: <DesktopOutlined /> },
+  { key: 'yazilimlar', label: 'Yazılımlar', icon: <AppstoreOutlined /> },
+  { key: 'paketler', label: 'Paketler', icon: <InboxOutlined /> },
+  { key: 'dagitimlar', label: 'Dağıtımlar', icon: <SendOutlined /> },
+  { key: 'ayarlar', label: 'Ayarlar', icon: <SettingOutlined />, role: 'SuperAdmin' },
 ];
 
 interface ShellProps {
   user: User;
   tickets: TicketActions;
   onChangePassword: () => void;
+  onChangeEmail: () => void;
   onLogout: () => void;
 }
 
-const DesktopShell: React.FC<ShellProps> = ({ user, tickets, onChangePassword, onLogout }) => {
-  const hash = useHash();
-  const page = PAGES.some((p) => p.key === hash) ? hash : PAGES[0].key;
+const DesktopShell: React.FC<ShellProps> = ({ user, tickets, onChangePassword, onChangeEmail, onLogout }) => {
+  const { page: requested, params } = useRoute();
+  const pages = PAGES.filter((p) => !p.role || user.roles.includes(p.role));
+  const page = pages.some((p) => p.key === requested) ? requested : pages[0].key;
+  // Bağlantıdaki parametreler sayfanın başlangıç durumudur; değişince sayfa baştan kurulur
+  const routeKey = params.toString();
 
   return (
     <div className="shell">
@@ -49,9 +69,10 @@ const DesktopShell: React.FC<ShellProps> = ({ user, tickets, onChangePassword, o
           </div>
         </div>
         <nav aria-label="Ana menü">
-          {PAGES.map((p) => (
+          {pages.map((p) => (
             <a key={p.key} href={`#${p.key}`} aria-current={p.key === page ? 'page' : undefined}>
-              {p.label}
+              {p.icon}
+              <span>{p.label}</span>
               {p.key === 'talepler' && tickets.waiting > 0 && (
                 <span className="count num" title="Bekleyen talep">{tickets.waiting}</span>
               )}
@@ -60,24 +81,34 @@ const DesktopShell: React.FC<ShellProps> = ({ user, tickets, onChangePassword, o
         </nav>
         <div className="account">
           <strong>{`${user.firstName} ${user.lastName}`.trim() || user.username}</strong>
+          <Button type="link" onClick={onChangeEmail}>E-posta adresi</Button>
           <Button type="link" onClick={onChangePassword}>Şifre değiştir</Button>
           <Button type="link" onClick={onLogout}>Çıkış yap</Button>
         </div>
       </aside>
       <main className="content">
+        {page === 'genel' && <OverviewPage user={user} tickets={tickets} onChangeEmail={onChangeEmail} />}
         {page === 'talepler' && <TicketsPage tickets={tickets} />}
-        {page === 'bilgisayarlar' && <ComputersPage />}
+        {page === 'bilgisayarlar' && <ComputersPage key={routeKey} initialStatus={params.get('durum') ?? undefined} />}
+        {page === 'ayarlar' && <SettingsPage user={user} onChangeEmail={onChangeEmail} />}
         {page === 'yazilimlar' && <SoftwarePage />}
         {page === 'paketler' && <PackagesPage />}
-        {page === 'dagitimlar' && <DeploymentsPage />}
+        {page === 'dagitimlar' && (
+          <DeploymentsPage
+            key={routeKey}
+            packageId={params.get('paket') ?? undefined}
+            startNew={params.has('yeni')}
+            expandedId={params.get('ac') ?? undefined}
+          />
+        )}
       </main>
     </div>
   );
 };
 
 /** Telefonda yalnızca sahada gereken iki sayfa var; paket ve dağıtım işleri masaüstünde yapılır. */
-const MobileShell: React.FC<ShellProps> = ({ tickets, onChangePassword, onLogout }) => {
-  const showComputers = useHash() === 'bilgisayarlar';
+const MobileShell: React.FC<ShellProps> = ({ tickets, onChangePassword, onChangeEmail, onLogout }) => {
+  const showComputers = useRoute().page === 'bilgisayarlar';
 
   return (
     <ConfigProvider theme={{ token: { controlHeight: 44 } }}>
@@ -88,6 +119,7 @@ const MobileShell: React.FC<ShellProps> = ({ tickets, onChangePassword, onLogout
             trigger={['click']}
             menu={{
               items: [
+                { key: 'email', label: 'E-posta adresi', onClick: onChangeEmail },
                 { key: 'password', label: 'Şifre değiştir', onClick: onChangePassword },
                 { key: 'logout', label: 'Çıkış yap', onClick: onLogout },
               ],
@@ -101,9 +133,13 @@ const MobileShell: React.FC<ShellProps> = ({ tickets, onChangePassword, onLogout
         </main>
         <nav className="m-nav" aria-label="Ana menü">
           <a href="#talepler" aria-current={showComputers ? undefined : 'page'}>
+            <CustomerServiceOutlined />
             Talepler{tickets.waiting > 0 && ` (${tickets.waiting})`}
           </a>
-          <a href="#bilgisayarlar" aria-current={showComputers ? 'page' : undefined}>Bilgisayarlar</a>
+          <a href="#bilgisayarlar" aria-current={showComputers ? 'page' : undefined}>
+            <DesktopOutlined />
+            Bilgisayarlar
+          </a>
         </nav>
       </div>
     </ConfigProvider>
@@ -119,10 +155,13 @@ const Panel: React.FC<Omit<ShellProps, 'tickets'>> = (props) => {
 const App: React.FC = () => {
   const [user, setUser] = useState(getUser);
   const [changingPassword, setChangingPassword] = useState(false);
+  const [changingEmail, setChangingEmail] = useState(false);
+  const { page, params } = useRoute();
 
   const logout = () => {
-    clearSession();
+    endSession();
     setChangingPassword(false);
+    setChangingEmail(false);
     setUser(null);
   };
 
@@ -130,18 +169,55 @@ const App: React.FC = () => {
   useEffect(() => {
     const onExpired = () => {
       setChangingPassword(false);
+      setChangingEmail(false);
       setUser(null);
       message.warning('Oturumunuz sona erdi, yeniden giriş yapın.');
     };
+    const onUserChanged = () => setUser(getUser());
     window.addEventListener(AUTH_EXPIRED_EVENT, onExpired);
-    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, onExpired);
+    window.addEventListener(USER_CHANGED_EVENT, onUserChanged);
+    return () => {
+      window.removeEventListener(AUTH_EXPIRED_EVENT, onExpired);
+      window.removeEventListener(USER_CHANGED_EVENT, onUserChanged);
+    };
   }, []);
+
+  // E-postadaki bağlantı, açık oturum olsa da şifre belirleme ekranını göstermeli
+  if (page === 'sifre-sifirla') {
+    return (
+      <ConfigProvider theme={theme} locale={trTR}>
+        <ResetPasswordPage
+          token={params.get('token') ?? ''}
+          onDone={() => {
+            logout();
+            window.location.hash = 'giris';
+          }}
+        />
+      </ConfigProvider>
+    );
+  }
 
   return (
     <ConfigProvider theme={theme} locale={trTR}>
-      {!user && <LoginPage onLogin={() => setUser(getUser())} />}
+      {!user && (page === 'sifremi-unuttum' ? <ForgotPasswordPage /> : <LoginPage onLogin={() => setUser(getUser())} />)}
       {user && !user.mustChangePassword && (
-        <Panel user={user} onChangePassword={() => setChangingPassword(true)} onLogout={logout} />
+        <>
+          <Panel
+            user={user}
+            onChangePassword={() => setChangingPassword(true)}
+            onChangeEmail={() => setChangingEmail(true)}
+            onLogout={logout}
+          />
+          <EmailModal
+            user={user}
+            open={changingEmail}
+            onClose={() => setChangingEmail(false)}
+            onChanged={() => {
+              setChangingEmail(false);
+              setUser(getUser());
+            }}
+          />
+        </>
       )}
       {user && (
         <ChangePasswordModal

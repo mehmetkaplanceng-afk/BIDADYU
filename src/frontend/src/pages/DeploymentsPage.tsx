@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { Button, Form, Input, Modal, Popconfirm, Radio, Select, Table, message } from 'antd';
-import { Page } from '../components/Page';
+import { Empty, Page } from '../components/Page';
 import { Status } from '../components/Status';
 import { useResource } from '../hooks/useResource';
 import { formatDateTime, parseUtc, plainText } from '../lib/format';
+import { installHint } from '../lib/installErrors';
 import api, { errorText } from '../services/api';
 import type { Computer, Deployment, DeploymentTarget, Package } from '../services/types';
 
@@ -31,6 +32,17 @@ const TargetStatus: React.FC<{ target: DeploymentTarget }> = ({ target }) => {
   }
 };
 
+const TargetMessage: React.FC<{ target: DeploymentTarget }> = ({ target }) => {
+  const text = plainText(target.message);
+  const hint = target.status === 'Failed' ? installHint(text) : null;
+  return (
+    <>
+      {text || '—'}
+      {hint && <span className="cell-sub">{hint}</span>}
+    </>
+  );
+};
+
 const JobStatus: React.FC<{ job: Deployment }> = ({ job }) => {
   const finished = job.successCount + job.failedCount;
   if (finished === job.totalTargets) {
@@ -44,11 +56,20 @@ const JobStatus: React.FC<{ job: Deployment }> = ({ job }) => {
   return started ? <Status tone="busy">Sürüyor</Status> : <Status tone="wait">Bekliyor</Status>;
 };
 
-export const DeploymentsPage: React.FC = () => {
+interface Props {
+  /** Pencere bu paket seçili olarak açılır */
+  packageId?: string;
+  startNew?: boolean;
+  /** Satırı açık gösterilecek dağıtım */
+  expandedId?: string;
+}
+
+export const DeploymentsPage: React.FC<Props> = ({ packageId, startNew, expandedId }) => {
   const { data, failed, reload } = useResource<Deployment[]>('/Deployments', 6_000);
   const packages = useResource<Package[]>('/Packages');
   const computers = useResource<Computer[]>('/Computers');
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(!!packageId || !!startNew);
+  const [expanded, setExpanded] = useState<readonly React.Key[]>(expandedId ? [expandedId] : []);
   const [saving, setSaving] = useState(false);
   const [form] = Form.useForm();
 
@@ -57,19 +78,31 @@ export const DeploymentsPage: React.FC = () => {
     .filter((c) => c.isApproved)
     .sort((a, b) => a.hostname.localeCompare(b.hostname, 'tr', { numeric: true }));
 
+  const close = () => {
+    setCreating(false);
+    // Yenilenince pencere tekrar açılmasın
+    window.location.replace('#dagitimlar');
+  };
+
   const create = async (values: { packageId: string; action: number; targetComputerIds: string[]; description?: string }) => {
     const pkg = deployable.find((p) => p.id === values.packageId)!;
     setSaving(true);
     try {
       await api.post('/Deployments', { ...values, softwareId: pkg.softwareId, softwareVersionId: pkg.softwareVersionId });
-      message.success('Dağıtım başlatıldı.');
-      setCreating(false);
+      message.success('Dağıtım başlatıldı. İlerlemeyi bu sayfadan izleyebilirsiniz.');
+      close();
       await reload();
     } catch (err) {
       message.error(errorText(err, 'Dağıtım başlatılamadı.'));
     } finally {
       setSaving(false);
     }
+  };
+
+  const openNew = () => {
+    void packages.reload();
+    void computers.reload();
+    setCreating(true);
   };
 
   const remove = async (job: Deployment) => {
@@ -84,15 +117,12 @@ export const DeploymentsPage: React.FC = () => {
   return (
     <Page
       title="Dağıtımlar"
+      description="Bilgisayarlara gönderilen kurulumlar. Sonucu bilgisayar bazında görmek için satırı açın."
       failed={failed}
       actions={
         <Button
           type="primary"
-          onClick={() => {
-            void packages.reload();
-            void computers.reload();
-            setCreating(true);
-          }}
+          onClick={openNew}
         >
           Yeni dağıtım
         </Button>
@@ -104,8 +134,10 @@ export const DeploymentsPage: React.FC = () => {
         loading={!data && !failed}
         dataSource={data ?? []}
         pagination={{ pageSize: 20, hideOnSinglePage: true }}
-        locale={{ emptyText: 'Henüz dağıtım yapılmadı.' }}
+        locale={{ emptyText: <Empty action={<Button onClick={openNew}>Yeni dağıtım</Button>}>Henüz dağıtım yapılmadı.</Empty> }}
         expandable={{
+          expandedRowKeys: expanded,
+          onExpandedRowsChange: setExpanded,
           expandedRowRender: (job) => (
             <Table<DeploymentTarget>
               size="small"
@@ -116,7 +148,7 @@ export const DeploymentsPage: React.FC = () => {
                 { title: 'Bilgisayar', dataIndex: 'hostname' },
                 { title: 'IP adresi', render: (_, t) => <span className="num">{t.ipAddress ?? '—'}</span> },
                 { title: 'Durum', render: (_, t) => <TargetStatus target={t} /> },
-                { title: 'Ayrıntı', render: (_, t) => plainText(t.message) || '—' },
+                { title: 'Ayrıntı', render: (_, t) => <TargetMessage target={t} /> },
               ]}
             />
           ),
@@ -127,7 +159,7 @@ export const DeploymentsPage: React.FC = () => {
             render: (_, j) => (
               <>
                 <span className="cell-main">{j.softwareName} {j.version}</span>
-                <span className="cell-sub num">{j.jobNumber}</span>
+                <span className="cell-sub num" style={{ whiteSpace: 'nowrap' }}>{j.jobNumber}</span>
               </>
             ),
           },
@@ -146,7 +178,7 @@ export const DeploymentsPage: React.FC = () => {
                 cancelText="Vazgeç"
                 onConfirm={() => remove(j)}
               >
-                <Button size="small">Sil</Button>
+                <Button>Sil</Button>
               </Popconfirm>
             ),
           },
@@ -160,7 +192,7 @@ export const DeploymentsPage: React.FC = () => {
         cancelText="Vazgeç"
         confirmLoading={saving}
         destroyOnHidden
-        onCancel={() => setCreating(false)}
+        onCancel={close}
         onOk={form.submit}
       >
         <Form
@@ -168,7 +200,7 @@ export const DeploymentsPage: React.FC = () => {
           layout="vertical"
           requiredMark={false}
           preserve={false}
-          initialValues={{ action: INSTALL, targetComputerIds: [] }}
+          initialValues={{ packageId, action: INSTALL, targetComputerIds: [] }}
           onFinish={create}
         >
           <Form.Item

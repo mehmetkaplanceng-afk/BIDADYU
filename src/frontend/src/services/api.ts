@@ -4,9 +4,10 @@ import type { User } from './types';
 const baseURL = '/api';
 
 export const AUTH_EXPIRED_EVENT = 'bidadyu:auth-expired';
+export const USER_CHANGED_EVENT = 'bidadyu:user-changed';
 
 // Bu adreslerde 401, süresi dolmuş oturum anlamına gelmez
-const PUBLIC_URLS = ['/Auth/login', '/Auth/refresh'];
+const PUBLIC_URLS = ['/Auth/login', '/Auth/refresh', '/Auth/logout', '/Auth/config', '/Auth/forgot-password', '/Auth/reset-password'];
 
 const api = axios.create({ baseURL });
 
@@ -19,6 +20,17 @@ export const saveSession = (data: any) => {
 export const getUser = (): User | null => {
   const user = localStorage.getItem('user');
   return localStorage.getItem('token') && user ? JSON.parse(user) : null;
+};
+
+export const updateUser = (changes: Partial<User>) => {
+  localStorage.setItem('user', JSON.stringify({ ...getUser(), ...changes }));
+};
+
+/** Oturumu sunucuda da kapatır; sunucuya ulaşılamasa bile bu cihazdan siler. */
+export const logout = () => {
+  const refreshToken = localStorage.getItem('refreshToken');
+  clearSession();
+  if (refreshToken) void axios.post(`${baseURL}/Auth/logout`, { refreshToken }).catch(() => undefined);
 };
 
 export const clearSession = () => {
@@ -44,8 +56,8 @@ const refreshSession = async (): Promise<string | null> => {
   if (!refreshToken) return null;
   try {
     const { data } = await axios.post(`${baseURL}/Auth/refresh`, { refreshToken });
-    localStorage.setItem('token', data.accessToken);
-    localStorage.setItem('refreshToken', data.refreshToken);
+    saveSession(data);
+    window.dispatchEvent(new Event(USER_CHANGED_EVENT));
     return data.accessToken;
   } catch (err) {
     if (!axios.isAxiosError(err) || err.response?.status !== 401) throw err;
@@ -80,7 +92,7 @@ api.interceptors.response.use(undefined, async (error) => {
 export const errorText = (err: unknown, fallback: string): string => {
   if (!axios.isAxiosError(err)) return fallback;
   if (!err.response) return 'Sunucuya ulaşılamıyor.';
-  if (err.response.status === 403) return 'Bu işlem için yetkiniz yok.';
+  if (err.response.status === 403) return (err.response.data?.message ?? 'Bu işlem için yetkiniz yok.');
   return err.response.data?.message ?? fallback;
 };
 

@@ -2,14 +2,35 @@ namespace BIDADYUManagement.Application.Auth.Dtos;
 
 public class LoginRequestDto
 {
+    /// <summary>Kullanıcı adı veya e-posta adresi</summary>
     public string Username { get; set; } = string.Empty;
     public string Password { get; set; } = string.Empty;
+    public string? RecaptchaToken { get; set; }
+}
+
+public class ForgotPasswordRequestDto
+{
+    /// <summary>Kullanıcı adı veya e-posta adresi</summary>
+    public string Account { get; set; } = string.Empty;
+    public string? RecaptchaToken { get; set; }
+}
+
+public class ResetPasswordRequestDto
+{
+    public string Token { get; set; } = string.Empty;
+    public string NewPassword { get; set; } = string.Empty;
 }
 
 public class ChangePasswordRequestDto
 {
     public string CurrentPassword { get; set; } = string.Empty;
     public string NewPassword { get; set; } = string.Empty;
+}
+
+public class ChangeEmailRequestDto
+{
+    public string CurrentPassword { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
 }
 
 public class RefreshTokenRequestDto

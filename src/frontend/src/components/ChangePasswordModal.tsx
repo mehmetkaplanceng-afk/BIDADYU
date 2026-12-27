@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Button, Form, Input, Modal, message } from 'antd';
+import { NewPasswordFields } from './NewPasswordFields';
 import api, { errorText, saveSession } from '../services/api';
 
 interface Props {
@@ -58,33 +59,8 @@ export const ChangePasswordModal: React.FC<Props> = ({ open, forced, onClose, on
         <Form.Item name="currentPassword" label="Mevcut şifre" rules={[{ required: true, message: 'Mevcut şifrenizi girin.' }]}>
           <Input.Password autoComplete="current-password" />
         </Form.Item>
-        <Form.Item
-          name="newPassword"
-          label="Yeni şifre"
-          extra="En az 10 karakter"
-          rules={[
-            { required: true, message: 'Yeni şifreyi girin.' },
-            { min: 10, message: 'En az 10 karakter olmalı.' },
-          ]}
-        >
-          <Input.Password autoComplete="new-password" />
-        </Form.Item>
-        <Form.Item
-          name="repeat"
-          label="Yeni şifre (tekrar)"
-          dependencies={['newPassword']}
-          rules={[
-            { required: true, message: 'Yeni şifreyi tekrar girin.' },
-            ({ getFieldValue }) => ({
-              validator: (_, value) =>
-                !value || value === getFieldValue('newPassword')
-                  ? Promise.resolve()
-                  : Promise.reject(new Error('Şifreler aynı değil.')),
-            }),
-          ]}
-        >
-          <Input.Password autoComplete="new-password" />
-        </Form.Item>
+        <NewPasswordFields />
+        <button type="submit" hidden />
       </Form>
     </Modal>
   );

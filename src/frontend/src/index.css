@@ -21,8 +21,23 @@ body,
 body {
   background: var(--surface);
   color: var(--ink);
-  font-size: 14px;
+  font-size: 15px;
   font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+}
+
+a {
+  color: var(--accent);
+}
+
+.todo a,
+.steps a,
+.login-link {
+  text-decoration: none;
+}
+
+.steps a:hover,
+.login-link:hover {
+  text-decoration: underline;
 }
 
 :focus-visible {
@@ -40,8 +55,102 @@ nav a {
 
 .empty {
   margin: 0;
-  padding: 32px 0;
+  padding: 28px 0;
   color: var(--muted);
+}
+
+.empty p {
+  margin: 0 0 12px;
+}
+
+.content .ant-table-wrapper .ant-table-wrapper {
+  padding: 0;
+  border: 0;
+}
+
+.content .ant-table-wrapper,
+.panel {
+  padding: 4px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.panel {
+  max-width: 860px;
+  margin-bottom: 20px;
+  padding: 18px 20px;
+}
+
+.panel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.panel-text {
+  margin: 0 0 18px;
+  max-width: 68ch;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.panel form {
+  max-width: 520px;
+}
+
+.panel .empty {
+  padding: 4px 0;
+}
+
+.todo,
+.steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.todo li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.steps li {
+  display: flex;
+  gap: 14px;
+  padding: 9px 0;
+}
+
+.steps a {
+  font-weight: 600;
+}
+
+.step-mark {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  color: var(--accent);
+}
+
+.steps .done .step-mark {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+.form-row {
+  display: grid;
+  grid-template-columns: 1fr 140px;
+  gap: 12px;
 }
 
 /* Durum: renk tek başına bilgi taşımaz, yanında her zaman metin var */
@@ -72,7 +181,7 @@ nav a {
 /* Masaüstü */
 .shell {
   display: grid;
-  grid-template-columns: 216px minmax(0, 1fr);
+  grid-template-columns: 236px minmax(0, 1fr);
   height: 100%;
 }
 
@@ -80,7 +189,6 @@ nav a {
   display: flex;
   flex-direction: column;
   border-right: 1px solid var(--line);
-  background: var(--ground);
 }
 
 .brand {
@@ -110,13 +218,16 @@ nav a {
 
 .side nav a {
   display: flex;
-  justify-content: space-between;
-  padding: 8px 16px;
+  align-items: center;
+  gap: 11px;
+  margin: 2px 8px;
+  padding: 9px 10px;
+  border-radius: 6px;
   color: var(--ink);
 }
 
 .side nav a:hover {
-  background: #e9edf1;
+  background: var(--ground);
 }
 
 .side nav a[aria-current] {
@@ -126,6 +237,7 @@ nav a {
 }
 
 .side nav .count {
+  margin-left: auto;
   color: var(--wait);
   font-weight: 600;
 }
@@ -145,7 +257,8 @@ nav a {
 
 .content {
   overflow: auto;
-  padding: 24px 32px 48px;
+  padding: 28px 32px 48px;
+  background: var(--ground);
 }
 
 .page-head {
@@ -161,6 +274,11 @@ nav a {
   margin: 0;
   font-size: 22px;
   font-weight: 600;
+}
+
+.page-head p {
+  margin: 4px 0 0;
+  color: var(--muted);
 }
 
 .page-actions,
@@ -255,24 +373,65 @@ nav a {
   min-height: 100dvh;
   display: grid;
   place-content: center;
-  grid-template-columns: minmax(0, 340px);
-  padding: 24px;
+  grid-template-columns: minmax(0, 400px);
+  padding: 24px 16px;
+  background: var(--ground);
 }
 
-.login img {
-  width: 72px;
-  height: 72px;
+.login-card {
+  padding: 32px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.login-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 600;
+}
+
+.login-brand img {
+  width: 48px;
+  height: 48px;
+}
+
+.login-brand small {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
 }
 
 .login h1 {
-  margin: 20px 0 2px;
-  font-size: 24px;
+  margin: 28px 0 4px;
+  font-size: 22px;
   font-weight: 600;
 }
 
 .login p {
-  margin: 0 0 28px;
+  margin: 0 0 24px;
   color: var(--muted);
+}
+
+.login-link {
+  display: block;
+  width: fit-content;
+  margin: 16px auto 0;
+  padding: 4px;
+}
+
+/* Google kutusu sabit 304x78'dir */
+.recaptcha {
+  min-height: 78px;
+  margin-bottom: 20px;
+}
+
+@media (max-width: 400px) {
+  .login-card {
+    padding: 24px 18px;
+  }
 }
 
 /* Mobil */
@@ -368,6 +527,10 @@ nav a {
 
 .m-nav a {
   flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   padding: 15px 0;
   border-top: 2px solid transparent;
   text-align: center;

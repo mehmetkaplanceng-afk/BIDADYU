@@ -1,3 +1,7 @@
+using System.Threading.RateLimiting;
+using BIDADYUManagement.Api.Controllers;
+using BIDADYUManagement.Api.Security;
+using BIDADYUManagement.Application.Auth.Services;
 using BIDADYUManagement.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Serilog;
@@ -61,15 +65,23 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection"));
 });
 
-// 4. Configure CORS
-builder.Services.AddCors(options =>
+// 4. Giriş güvenliği. CORS bilerek kapalı: panel API'ye aynı adres üzerinden erişir.
+builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<LoginThrottle>();
+builder.Services.AddScoped<BIDADYUManagement.Infrastructure.Services.SettingsStore>();
+builder.Services.AddScoped<BIDADYUManagement.Infrastructure.Services.EmailSender>();
+builder.Services.AddHttpClient<RecaptchaVerifier>(client => client.Timeout = TimeSpan.FromSeconds(10));
+builder.Services.AddRateLimiter(options =>
 {
-    options.AddPolicy("AllowFrontend", policy =>
+    options.AddPolicy(AuthController.RateLimitPolicy, context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1) }));
+    options.OnRejected = async (context, cancellationToken) =>
     {
-        policy.AllowAnyOrigin()
-              .AllowAnyHeader()
-              .AllowAnyMethod();
-    });
+        context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        await context.HttpContext.Response.WriteAsJsonAsync(
+            new { Message = "Çok fazla istek gönderildi. Bir dakika sonra yeniden deneyin." }, cancellationToken);
+    };
 });
 
 var app = builder.Build();
@@ -83,9 +95,20 @@ if (app.Environment.IsDevelopment())
 
 app.UseSerilogRequestLogging();
 
-app.UseCors("AllowFrontend");
-
+app.UseRateLimiter();
 app.UseAuthentication();
+
+// Kurulum şifresiyle açılan oturum, şifre değişene kadar yalnızca hesap işlemlerini yapabilir
+app.Use(async (context, next) =>
+{
+    if (context.User.HasClaim(ITokenService.MustChangePasswordClaim, "true") && !context.Request.Path.StartsWithSegments("/api/Auth"))
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        await context.Response.WriteAsJsonAsync(new { Message = "Devam etmek için önce şifrenizi değiştirin." });
+        return;
+    }
+    await next();
+});
 app.UseAuthorization();
 
 app.MapControllers();

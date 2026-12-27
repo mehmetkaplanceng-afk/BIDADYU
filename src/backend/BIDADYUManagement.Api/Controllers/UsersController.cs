@@ -4,6 +4,7 @@ using BIDADYUManagement.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using BIDADYUManagement.Application.Auth;
 using BIDADYUManagement.Application.Auth.Services;
 
 namespace BIDADYUManagement.Api.Controllers;
@@ -46,6 +47,9 @@ public class UsersController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> CreateUser([FromBody] CreateUserRequest request)
     {
+        request.Email = request.Email.Trim().ToLowerInvariant();
+        if (PasswordPolicy.Validate(request.Password, request.Username) is { } problem)
+            return BadRequest(new { Message = problem });
         if (await _context.Users.AnyAsync(u => u.Username == request.Username || u.Email == request.Email))
         {
             return BadRequest(new { Message = "Kullanıcı adı veya e-posta zaten kullanımda." });

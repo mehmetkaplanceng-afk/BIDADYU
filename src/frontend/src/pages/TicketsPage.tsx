@@ -11,7 +11,11 @@ export const TicketsPage: React.FC<{ tickets: TicketActions }> = ({ tickets }) =
   const { open, done, loading, failed, setStatus, remove } = tickets;
 
   return (
-    <Page title="Destek talepleri" failed={failed}>
+    <Page
+      title="Destek talepleri"
+      description="Kullanıcıların bilgisayarlarındaki agent üzerinden gönderdiği arıza ve program istekleri"
+      failed={failed}
+    >
       <div className="toolbar">
         <Segmented
           value={filter}
@@ -51,11 +55,10 @@ export const TicketsPage: React.FC<{ tickets: TicketActions }> = ({ tickets }) =
             render: (_, t) =>
               t.status === 'Completed' ? (
                 <Popconfirm title="Talep silinsin mi?" okText="Sil" cancelText="Vazgeç" onConfirm={() => remove(t)}>
-                  <Button size="small">Sil</Button>
+                  <Button>Sil</Button>
                 </Popconfirm>
               ) : (
                 <Button
-                  size="small"
                   type={t.status === 'Pending' ? 'primary' : 'default'}
                   onClick={() => setStatus(t, t.status === 'Pending' ? 'InProgress' : 'Completed')}
                 >

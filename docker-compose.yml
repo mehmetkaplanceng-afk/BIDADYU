@@ -14,6 +14,7 @@ services:
       - ConnectionStrings__DefaultConnection=Data Source=/app/data/bidadyu.db
       - JwtSettings__Secret=${JWT_SECRET:?.env dosyasında JWT_SECRET tanımlı değil (.env.example dosyasına bakın)}
       - Admin__InitialPassword=${ADMIN_INITIAL_PASSWORD:-}
+      - Recaptcha__Disabled=${RECAPTCHA_DISABLED:-false}
     restart: always
     networks:
       - bidadyu-network

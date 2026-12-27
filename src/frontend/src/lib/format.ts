@@ -19,6 +19,13 @@ export const formatSize = (bytes: number) => {
   return `${value.toLocaleString('tr-TR', { maximumFractionDigits: 1 })} ${unit}`;
 };
 
+/** Windows 11 de kendini 10.0 olarak bildirir; ayrımı derleme numarası verir. */
+export const formatOs = (value: string | null) => {
+  const build = Number(/NT 10\.0\.(\d+)/.exec(value ?? '')?.[1]);
+  if (!build) return value ?? '—';
+  return `Windows ${build >= 22000 ? 11 : 10}`;
+};
+
 /** Eski agent sürümleri ve eski kayıtlar metinlere emoji ekliyor. */
 export const plainText = (value: string | null | undefined) =>
   (value ?? '').replace(/[\p{Extended_Pictographic}\uFE0F]/gu, '').trim();

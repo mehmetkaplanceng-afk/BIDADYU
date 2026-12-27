@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Button, Form, Input, Modal, Popconfirm, Table, message } from 'antd';
-import { Page } from '../components/Page';
+import { Empty, Page } from '../components/Page';
 import { useResource } from '../hooks/useResource';
 import api, { errorText } from '../services/api';
 import type { Software } from '../services/types';
@@ -31,6 +31,7 @@ export const SoftwarePage: React.FC = () => {
   return (
     <Page
       title="Yazılımlar"
+      description="Dağıtabileceğiniz programların listesi. Paket yüklerken de yeni program ekleyebilirsiniz."
       failed={failed}
       actions={<Button type="primary" onClick={() => setAdding(true)}>Yazılım ekle</Button>}
     >
@@ -40,7 +41,7 @@ export const SoftwarePage: React.FC = () => {
         loading={!data && !failed}
         dataSource={data ?? []}
         pagination={{ pageSize: 20, hideOnSinglePage: true }}
-        locale={{ emptyText: 'Henüz yazılım eklenmedi.' }}
+        locale={{ emptyText: <Empty action={<Button onClick={() => setAdding(true)}>Yazılım ekle</Button>}>Henüz yazılım eklenmedi.</Empty> }}
         columns={[
           {
             title: 'Yazılım',
@@ -73,7 +74,7 @@ export const SoftwarePage: React.FC = () => {
             align: 'right',
             render: (_, s) => (
               <span className="row-actions" style={{ justifyContent: 'flex-end' }}>
-                <Button size="small" onClick={() => setVersionOf(s)}>Sürüm ekle</Button>
+                <Button onClick={() => setVersionOf(s)}>Sürüm ekle</Button>
                 <Popconfirm
                   title={`${s.name} silinsin mi?`}
                   description="Sürümleri ve paket kayıtları da silinir."
@@ -81,7 +82,7 @@ export const SoftwarePage: React.FC = () => {
                   cancelText="Vazgeç"
                   onConfirm={() => run(() => api.delete(`/Software/${s.id}`), 'Yazılım silindi.', 'Yazılım silinemedi.')}
                 >
-                  <Button size="small">Sil</Button>
+                  <Button>Sil</Button>
                 </Popconfirm>
               </span>
             ),
@@ -114,6 +115,7 @@ export const SoftwarePage: React.FC = () => {
           <Form.Item name="description" label="Açıklama">
             <Input.TextArea autoSize={{ minRows: 2 }} />
           </Form.Item>
+          <button type="submit" hidden />
         </Form>
       </Modal>
 
@@ -143,6 +145,7 @@ export const SoftwarePage: React.FC = () => {
           >
             <Input placeholder="140.0.1" />
           </Form.Item>
+          <button type="submit" hidden />
         </Form>
       </Modal>
     </Page>

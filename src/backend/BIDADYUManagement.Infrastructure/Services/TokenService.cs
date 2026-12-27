@@ -18,7 +18,7 @@ public class TokenService : ITokenService
         _configuration = configuration;
     }
 
-    public string GenerateAccessToken(User user, IEnumerable<string> roles)
+    public string GenerateAccessToken(User user, IEnumerable<string> roles, bool mustChangePassword)
     {
         var secret = _configuration["JwtSettings:Secret"] ?? throw new InvalidOperationException("JWT Secret not found.");
         var issuer = _configuration["JwtSettings:Issuer"];
@@ -32,6 +32,8 @@ public class TokenService : ITokenService
             new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new Claim(ClaimTypes.Name, user.Username)
         };
+
+        if (mustChangePassword) claims.Add(new Claim(ITokenService.MustChangePasswordClaim, "true"));
 
         foreach (var role in roles)
         {
@@ -59,4 +61,6 @@ public class TokenService : ITokenService
         rng.GetBytes(randomNumber);
         return Convert.ToBase64String(randomNumber);
     }
+
+    public string HashToken(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 }

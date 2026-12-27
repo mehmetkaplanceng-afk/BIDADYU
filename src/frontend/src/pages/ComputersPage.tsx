@@ -2,16 +2,16 @@ import React, { useState } from 'react';
 import { Button, Drawer, Input, Popconfirm, Segmented, Table, message } from 'antd';
 import { ApproveButton } from '../components/ApproveButton';
 import { InstalledSoftwareList } from '../components/InstalledSoftwareList';
-import { Page } from '../components/Page';
+import { Empty, Page } from '../components/Page';
 import { ComputerStatus } from '../components/Status';
 import { useResource } from '../hooks/useResource';
-import { formatDateTime, matches, timeAgo } from '../lib/format';
+import { formatDateTime, formatOs, matches, timeAgo } from '../lib/format';
 import api, { errorText } from '../services/api';
 import type { Computer } from '../services/types';
 
-export const ComputersPage: React.FC = () => {
+export const ComputersPage: React.FC<{ initialStatus?: string }> = ({ initialStatus = 'all' }) => {
   const { data, failed, reload } = useResource<Computer[]>('/Computers', 10_000);
-  const [status, setStatus] = useState('all');
+  const [status, setStatus] = useState(initialStatus);
   const [search, setSearch] = useState('');
   const [selectedIds, setSelectedIds] = useState<React.Key[]>([]);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -38,6 +38,7 @@ export const ComputersPage: React.FC = () => {
   return (
     <Page
       title="Bilgisayarlar"
+      description="Ayrıntılarını ve kurulu programlarını görmek için bilgisayarın adına tıklayın"
       failed={failed}
       actions={
         selectedIds.length > 0 && (
@@ -86,7 +87,14 @@ export const ComputersPage: React.FC = () => {
         dataSource={visible}
         rowSelection={{ selectedRowKeys: selectedIds, onChange: setSelectedIds }}
         pagination={{ defaultPageSize: 20, hideOnSinglePage: true }}
-        locale={{ emptyText: all.length ? 'Aramayla eşleşen bilgisayar yok.' : 'Henüz agent kurulu bilgisayar yok.' }}
+        locale={{ emptyText: (
+            <Empty>
+              {all.length
+                ? 'Bu süzgeçle eşleşen bilgisayar yok.'
+                : 'Henüz bilgisayar yok. BIDADYUAgent.exe çalıştırılan bilgisayarlar burada onayınıza düşer.'}
+            </Empty>
+          ),
+        }}
         columns={[
           {
             title: 'Bilgisayar',
@@ -99,14 +107,14 @@ export const ComputersPage: React.FC = () => {
             ),
           },
           { title: 'IP adresi', render: (_, c) => <span className="num">{c.ipAddress ?? '—'}</span> },
-          { title: 'İşletim sistemi', render: (_, c) => c.osVersion ?? '—' },
+          { title: 'İşletim sistemi', render: (_, c) => <span title={c.osVersion ?? undefined}>{formatOs(c.osVersion)}</span> },
           {
             title: 'Son görülme',
             render: (_, c) =>
               c.lastSeen ? <span title={formatDateTime(c.lastSeen)}>{timeAgo(c.lastSeen)}</span> : '—',
           },
           { title: 'Durum', width: 150, render: (_, c) => <ComputerStatus status={c.status} /> },
-          { width: 100, align: 'right', render: (_, c) => <ApproveButton small computer={c} onDone={reload} /> },
+          { width: 100, align: 'right', render: (_, c) => <ApproveButton computer={c} onDone={reload} /> },
         ]}
       />
 
@@ -121,7 +129,7 @@ export const ComputersPage: React.FC = () => {
               <dt>MAC adresi</dt>
               <dd className="num">{opened.macAddress ?? '—'}</dd>
               <dt>İşletim sistemi</dt>
-              <dd>{opened.osVersion ?? '—'}</dd>
+              <dd title={opened.osVersion ?? undefined}>{formatOs(opened.osVersion)}</dd>
               <dt>Agent sürümü</dt>
               <dd>{opened.agentVersion ?? 'Agent kurulu değil'}</dd>
               <dt>Son görülme</dt>

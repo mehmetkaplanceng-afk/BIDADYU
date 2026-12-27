@@ -4,10 +4,9 @@ import api, { errorText } from '../services/api';
 import type { Computer } from '../services/types';
 
 /** Yalnızca agent'ı olan ve onay bekleyen kayıtlarda görünür. */
-export const ApproveButton: React.FC<{ computer: Computer; onDone: () => Promise<void>; small?: boolean }> = ({
+export const ApproveButton: React.FC<{ computer: Computer; onDone: () => Promise<void> }> = ({
   computer,
   onDone,
-  small,
 }) => {
   if (computer.status !== 'Pending' || !computer.agentId) return null;
 
@@ -29,7 +28,7 @@ export const ApproveButton: React.FC<{ computer: Computer; onDone: () => Promise
       cancelText="Vazgeç"
       onConfirm={approve}
     >
-      <Button type="primary" size={small ? 'small' : undefined}>
+      <Button type="primary">
         Onayla
       </Button>
     </Popconfirm>

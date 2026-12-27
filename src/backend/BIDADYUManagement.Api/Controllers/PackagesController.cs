@@ -133,8 +133,11 @@ public class PackagesController : ControllerBase
 
     [HttpGet("download/{packageId}")]
     [AllowAnonymous]
-    public async Task<IActionResult> DownloadPackage(Guid packageId)
+    public async Task<IActionResult> DownloadPackage(Guid packageId, [FromHeader(Name = "X-Agent-Token")] string? token)
     {
+        // Paketi yalnızca panel kullanıcıları ve onaylı agent'lar indirebilir
+        if (User.Identity?.IsAuthenticated != true && !await IsApprovedAgentAsync(token)) return Unauthorized();
+
         var package = await _context.SoftwarePackages.FindAsync(packageId);
         if (package == null) return NotFound("Paket veritabanında bulunamadı.");
 
@@ -145,6 +148,14 @@ public class PackagesController : ControllerBase
 
         var contentType = package.InstallerType == InstallerType.Msi ? "application/x-msi" : "application/octet-stream";
         return PhysicalFile(fullPath, contentType, package.FileName);
+    }
+
+    private async Task<bool> IsApprovedAgentAsync(string? token)
+    {
+        if (string.IsNullOrEmpty(token)) return false;
+        var hash = AgentController.HashToken(token);
+        return await _context.Agents.AnyAsync(a =>
+            a.ApiTokenHash == hash && a.IsActive && a.RegistrationStatus == AgentRegistrationStatus.Approved);
     }
 }
 

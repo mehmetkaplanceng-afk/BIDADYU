@@ -34,7 +34,7 @@ public static class DataSeeder
         {
             Id = adminId,
             Username = "admin",
-            Email = "admin@university.edu.tr",
+            Email = string.Empty, // İlk girişten sonra panelden eklenir
             FirstName = "Sistem",
             LastName = "Yöneticisi",
             PasswordHash = BCrypt.Net.BCrypt.HashPassword(initialAdminPassword),

@@ -38,6 +38,15 @@ docker compose logs backend
 
 Veritabanı ve yüklenen paketler Docker volume'lerinde tutulur, konteyner yenilenince silinmez.
 
+## Şifre sıfırlama ve reCAPTCHA
+
+İkisi de panelin **Ayarlar** sayfasından açılır; sayfayı yalnızca SuperAdmin görür. Şifre ve gizli anahtar veritabanında `JWT_SECRET` ile şifrelenir; `JWT_SECRET` değişirse yeniden girilir.
+
+- **Şifre sıfırlama:** SMTP bilgilerini ve panelin adresini girin. Kullanıcı, "E-posta adresi" bağlantısından kendi adresini eklemiş olmalıdır. Bağlantı 30 dakika geçerlidir ve bir kez kullanılır.
+- **reCAPTCHA:** [Google reCAPTCHA](https://www.google.com/recaptcha/admin/create) sayfasında **v2, "Ben robot değilim"** türünde anahtar oluşturun ve panelin alan adını ekleyin. Sunucunun ve kullanıcıların internete erişmesi gerekir. Panele girilemez hale gelirse `.env` dosyasında `RECAPTCHA_DISABLED=true` yapıp `docker compose up -d` çalıştırın.
+
+Bir hesap 5 hatalı denemeden sonra 15 dakika kilitlenir. Giriş, şifre ve e-posta işlemleri veritabanındaki `AuditLogs` tablosuna yazılır.
+
 ## Geliştirme
 
 `BASLAT_TUM_SERVISLER.bat` tüm servisleri başlatır. Elle başlatmak için:
