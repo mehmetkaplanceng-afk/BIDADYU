@@ -1,0 +1,92 @@
+import { useCallback, useMemo, useState } from 'react';
+import { isRecent, jobSummary } from '../lib/deployments';
+import { parseUtc, plainText } from '../lib/format';
+import type { Tone } from '../components/Status';
+import { useData } from './useData';
+import { useAuthConfig } from './useAuthConfig';
+import { usePermissions } from './usePermissions';
+
+export interface Note {
+  id: string;
+  tone: Tone;
+  title: string;
+  text: string;
+  /** Milisaniye; zamanı bilinmeyen süregelen durumlarda null */
+  at: number | null;
+  href: string;
+}
+
+const KEY = 'bidadyu:okunan-bildirimler';
+
+const readSeen = (): string[] => {
+  try {
+    return JSON.parse(localStorage.getItem(KEY) ?? '[]');
+  } catch {
+    return [];
+  }
+};
+
+/**
+ * Bildirimler mevcut kayıtlardan üretilir. "Okundu" bilgisi yalnızca bu tarayıcıda tutulur:
+ * sunucudaki okundu adresi talebi "ilgileniliyor" yapıyor, bakmak bunu tetiklememeli.
+ */
+export const useNotes = () => {
+  const { tickets, computers, deployments } = useData();
+  const { isSuperAdmin } = usePermissions();
+  const config = useAuthConfig();
+  const [seen, setSeen] = useState(readSeen);
+
+  const notes = useMemo(() => {
+    const list: Note[] = [];
+    if (isSuperAdmin && config?.passwordResetEnabled === false) {
+      list.push({
+        id: 's:eposta', tone: 'wait', title: 'E-posta gönderimi kapalı',
+        text: 'Kullanıcılar şifrelerini kendileri sıfırlayamaz.', at: null, href: '#ayarlar?bolum=eposta',
+      });
+    }
+    for (const c of computers.data ?? []) {
+      if (c.status !== 'Pending') continue;
+      list.push({
+        id: `c:${c.id}`, tone: 'wait', title: `${c.hostname} onay bekliyor`,
+        text: c.ipAddress ?? 'Yeni bilgisayar', at: null, href: `#bilgisayarlar?ac=${c.id}`,
+      });
+    }
+    const events: Note[] = [];
+    for (const t of tickets.all ?? []) {
+      if (t.status !== 'Pending') continue;
+      events.push({
+        id: `t:${t.id}`, tone: 'busy', title: plainText(t.title), text: t.message,
+        at: parseUtc(t.createdAt).getTime(), href: `#talepler?ac=${t.id}`,
+      });
+    }
+    for (const d of deployments.data ?? []) {
+      const s = jobSummary(d);
+      if (!isRecent(d) || (s.failed === 0 && !s.done)) continue;
+      const ended = d.targetComputers.map((t) => (t.completedAt ? parseUtc(t.completedAt).getTime() : 0));
+      events.push({
+        id: `d:${d.id}:${s.failed}:${s.done}`,
+        tone: s.failed ? 'bad' : 'ok',
+        title: `${d.softwareName} ${d.version}`,
+        text: s.failed ? `${s.failed} bilgisayarda başarısız oldu` : `${s.success} bilgisayarda tamamlandı`,
+        at: Math.max(parseUtc(d.createdAt).getTime(), ...ended),
+        href: `#dagitimlar?takip=${d.id}`,
+      });
+    }
+    return [...list, ...events.sort((a, b) => b.at! - a.at!)];
+  }, [tickets.all, computers.data, deployments.data, isSuperAdmin, config]);
+
+  const unread = useMemo(() => new Set(notes.filter((n) => !seen.includes(n.id)).map((n) => n.id)), [notes, seen]);
+
+  const markSeen = useCallback(
+    (ids: string[]) => {
+      // Artık var olmayan kayıtların izi tutulmaz
+      const current = new Set(notes.map((n) => n.id));
+      const next = [...new Set([...readSeen(), ...ids])].filter((id) => current.has(id));
+      localStorage.setItem(KEY, JSON.stringify(next));
+      setSeen(next);
+    },
+    [notes],
+  );
+
+  return { notes, unread, markSeen };
+};

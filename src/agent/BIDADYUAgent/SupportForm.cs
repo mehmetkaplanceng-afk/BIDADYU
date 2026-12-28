@@ -1,31 +1,31 @@
-using System;
 using System.Drawing;
-using System.Net.Http;
+using System.Drawing.Drawing2D;
+using System.Net;
 using System.Net.Http.Json;
-using System.Threading.Tasks;
-using System.Windows.Forms;
 
 namespace BIDADYUAgent;
 
+/// <summary>Bilgisayarı kullanan kişinin arıza bildirdiği veya program istediği pencere.</summary>
 public class SupportForm : Form
 {
+    private const int MaxMessage = 2000;
+
     private readonly HttpClient _httpClient;
     private readonly AppSettings _appSettings;
     private readonly Action _onTicketSent;
     private readonly Action<string, string>? _showBalloonNotification;
     private string _lastTicketStatus = "";
 
-    private Label lblHeader;
-    private Label lblComputerName;
-    private Label lblTicketType;
-    private ComboBox cmbTicketType;
-    private Label lblMessage;
-    private TextBox txtMessage;
-    private Button btnSend;
-    private Panel statusPanel;
-    private Label lblStatusHeader;
-    private Label lblStatusDetail;
-    private System.Windows.Forms.Timer statusTimer;
+    private readonly HeaderPanel _header = new();
+    private readonly ChoiceCard _issue = new("\uE90F", "Arıza bildir", "Bilgisayar, yazıcı, ekran veya internet sorunu");
+    private readonly ChoiceCard _software = new("\uE896", "Yazılım talep et", "Kurulmasını istediğiniz bir program");
+    private readonly Label _question = new();
+    private readonly TextBox _message = new();
+    private readonly SendButton _send = new();
+    private readonly Label _result = new();
+    private readonly StatusTracker _tracker = new();
+    private readonly System.Windows.Forms.Timer _statusTimer = new() { Interval = 5000 };
+    private bool _checking;
 
     public SupportForm(HttpClient httpClient, AppSettings appSettings, Action onTicketSent, Action<string, string>? showBalloonNotification = null)
     {
@@ -34,274 +34,254 @@ public class SupportForm : Form
         _onTicketSent = onTicketSent;
         _showBalloonNotification = showBalloonNotification;
 
-        InitializeComponent();
-        FetchCurrentTicketStatus();
+        BuildLayout();
 
-        statusTimer = new System.Windows.Forms.Timer();
-        statusTimer.Interval = 5000; // 5 saniyede bir durumu sorgula
-        statusTimer.Tick += async (s, e) => await FetchCurrentTicketStatus();
-        statusTimer.Start();
+        _statusTimer.Tick += async (_, _) => await FetchCurrentTicketStatus();
+        _statusTimer.Start();
+        _ = FetchCurrentTicketStatus();
     }
 
-    private void InitializeComponent()
+    private void BuildLayout()
     {
-        this.Text = "BİDB - Bilgisayar Destek & Bildirim Portalı";
+        SuspendLayout();
+        AutoScaleDimensions = new SizeF(96F, 96F);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        Text = "BİDADYU Destek";
+        Font = new Font("Segoe UI", 10F);
+        BackColor = Palette.Ground;
+        ForeColor = Palette.Ink;
+        ClientSize = new Size(520, 652);
+        StartPosition = FormStartPosition.CenterScreen;
+        FormBorderStyle = FormBorderStyle.FixedSingle;
+        MaximizeBox = false;
+        LoadIcon();
+
+        _header.Dock = DockStyle.Top;
+        _header.Height = 84;
+
+        var body = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 2,
+            RowCount = 6,
+            Padding = new Padding(20, 16, 20, 18),
+            BackColor = Palette.Ground,
+        };
+        body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 122));
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+        body.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 58));
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 142));
+
+        _issue.Dock = DockStyle.Fill;
+        _issue.Margin = new Padding(0, 0, 6, 0);
+        _issue.Checked = true;
+        _issue.TabIndex = 0;
+        _software.Dock = DockStyle.Fill;
+        _software.Margin = new Padding(6, 0, 0, 0);
+        _software.TabIndex = 1;
+        _issue.CheckedChanged += (_, _) => UpdateQuestion();
+        body.Controls.Add(_issue, 0, 0);
+        body.Controls.Add(_software, 1, 0);
+
+        _question.Dock = DockStyle.Fill;
+        _question.Margin = Padding.Empty;
+        _question.TextAlign = ContentAlignment.BottomLeft;
+        _question.Font = new Font("Segoe UI Semibold", 10F);
+        _question.TabIndex = 2;
+        body.Controls.Add(_question, 0, 1);
+        body.SetColumnSpan(_question, 2);
+
+        _message.Dock = DockStyle.Fill;
+        _message.Multiline = true;
+        _message.AcceptsReturn = true;
+        _message.ScrollBars = ScrollBars.Vertical;
+        _message.BorderStyle = BorderStyle.None;
+        _message.MaxLength = MaxMessage;
+        _message.BackColor = Color.White;
+        _message.ForeColor = Palette.Ink;
+        _message.TabIndex = 0;
+        var box = new RoundedPanel { Dock = DockStyle.Fill, Margin = new Padding(0, 6, 0, 0), Padding = new Padding(12, 10, 6, 10), TabIndex = 3 };
+        box.Controls.Add(_message);
+        _message.GotFocus += (_, _) => box.Highlighted = true;
+        _message.LostFocus += (_, _) => box.Highlighted = false;
+        body.Controls.Add(box, 0, 2);
+        body.SetColumnSpan(box, 2);
+
+        _send.Dock = DockStyle.Fill;
+        _send.Margin = new Padding(0, 12, 0, 0);
+        _send.TabIndex = 4;
+        _send.Click += async (_, _) => await SendTicketAsync();
+        body.Controls.Add(_send, 0, 3);
+        body.SetColumnSpan(_send, 2);
+
+        _result.Dock = DockStyle.Fill;
+        _result.Margin = Padding.Empty;
+        _result.TextAlign = ContentAlignment.MiddleLeft;
+        _result.Font = new Font("Segoe UI", 9F);
+        body.Controls.Add(_result, 0, 4);
+        body.SetColumnSpan(_result, 2);
+
+        _tracker.Dock = DockStyle.Fill;
+        _tracker.Margin = Padding.Empty;
+        body.Controls.Add(_tracker, 0, 5);
+        body.SetColumnSpan(_tracker, 2);
+
+        Controls.Add(body);
+        Controls.Add(_header);
+        UpdateQuestion();
+        ResumeLayout(true);
+    }
+
+    private void LoadIcon()
+    {
         try
         {
-            string exePath = System.Diagnostics.Process.GetCurrentProcess().MainModule?.FileName ?? "";
-            if (!string.IsNullOrEmpty(exePath) && System.IO.File.Exists(exePath))
+            string exePath = Environment.ProcessPath ?? "";
+            if (File.Exists(exePath) && Icon.ExtractAssociatedIcon(exePath) is { } icon) Icon = icon;
+            string iconFile = Path.Combine(AppContext.BaseDirectory, "app.ico");
+            if (File.Exists(iconFile))
             {
-                var extracted = Icon.ExtractAssociatedIcon(exePath);
-                if (extracted != null) this.Icon = extracted;
+                using var large = new Icon(iconFile, 128, 128);
+                _header.Logo = large.ToBitmap();
             }
+            else _header.Logo = Icon?.ToBitmap();
         }
-        catch { }
-        this.Size = new Size(460, 520);
-        this.StartPosition = FormStartPosition.CenterScreen;
-        this.FormBorderStyle = FormBorderStyle.FixedSingle;
-        this.MaximizeBox = false;
-        this.BackColor = Color.FromArgb(248, 250, 252);
-
-        // Header Panel
-        Panel headerPanel = new Panel
+        catch
         {
-            Dock = DockStyle.Top,
-            Height = 70,
-            BackColor = Color.FromArgb(0, 21, 41)
-        };
+            // Logo gösterilemese de form kullanılabilir
+        }
+    }
 
-        lblHeader = new Label
-        {
-            Text = "BİDADYU BT Destek & Bildirim",
-            ForeColor = Color.White,
-            Font = new Font("Segoe UI", 13, FontStyle.Bold),
-            Location = new Point(16, 12),
-            AutoSize = true
-        };
+    private void UpdateQuestion()
+    {
+        _question.Text = _issue.Checked ? "Sorunu kısaca anlatın" : "Hangi programa ihtiyacınız var?";
+        _message.PlaceholderText = _issue.Checked ? "Örneğin: Yazıcı çıktı almıyor" : "Örneğin: AutoCAD 2026";
+        _message.AccessibleName = _question.Text;
+    }
 
-        string deviceIdShort = !string.IsNullOrEmpty(_appSettings.DeviceId) && _appSettings.DeviceId.Length >= 8 
-            ? _appSettings.DeviceId.Substring(0, 8).ToUpper() 
-            : (_appSettings.DeviceId?.ToUpper() ?? "YENİ");
+    private void ShowResult(string text, Color color)
+    {
+        _result.ForeColor = color;
+        _result.Text = text;
+    }
 
-        lblComputerName = new Label
-        {
-            Text = $"PC Adı: {Environment.MachineName} (ID: #{deviceIdShort})",
-            ForeColor = Color.FromArgb(148, 163, 184),
-            Font = new Font("Segoe UI", 9, FontStyle.Regular),
-            Location = new Point(18, 40),
-            AutoSize = true
-        };
-
-        headerPanel.Controls.Add(lblHeader);
-        headerPanel.Controls.Add(lblComputerName);
-        this.Controls.Add(headerPanel);
-
-        // Form Fields
-        int top = 85;
-
-        lblTicketType = new Label
-        {
-            Text = "Bildirim / Talep Türü:",
-            Font = new Font("Segoe UI", 9, FontStyle.Bold),
-            Location = new Point(20, top),
-            AutoSize = true
-        };
-        this.Controls.Add(lblTicketType);
-
-        top += 24;
-        cmbTicketType = new ComboBox
-        {
-            Location = new Point(20, top),
-            Width = 404,
-            DropDownStyle = ComboBoxStyle.DropDownList,
-            Font = new Font("Segoe UI", 10)
-        };
-        cmbTicketType.Items.Add(new TicketOption("Arıza Kaydı (Ekran/Donanım/Ağ/Sistem)", "HardwareIssue"));
-        cmbTicketType.Items.Add(new TicketOption("Eksik Program / Yazılım Talebi", "SoftwareRequest"));
-        cmbTicketType.SelectedIndex = 0;
-        this.Controls.Add(cmbTicketType);
-
-        top += 38;
-        lblMessage = new Label
-        {
-            Text = "Açıklama & Detaylar:",
-            Font = new Font("Segoe UI", 9, FontStyle.Bold),
-            Location = new Point(20, top),
-            AutoSize = true
-        };
-        this.Controls.Add(lblMessage);
-
-        top += 24;
-        txtMessage = new TextBox
-        {
-            Location = new Point(20, top),
-            Width = 404,
-            Height = 90,
-            Multiline = true,
-            ScrollBars = ScrollBars.Vertical,
-            Font = new Font("Segoe UI", 9.5f)
-        };
-        this.Controls.Add(txtMessage);
-
-        top += 102;
-        btnSend = new Button
-        {
-            Text = "Bildirimi Yönetime İlet",
-            Location = new Point(20, top),
-            Width = 404,
-            Height = 40,
-            BackColor = Color.FromArgb(22, 119, 255),
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 10, FontStyle.Bold),
-            Cursor = Cursors.Hand
-        };
-        btnSend.FlatAppearance.BorderSize = 0;
-        btnSend.Click += async (s, e) => await SendTicketAsync();
-        this.Controls.Add(btnSend);
-
-        // Status Feedback Panel (Canlı Dönüt Alanı)
-        top += 52;
-        statusPanel = new Panel
-        {
-            Location = new Point(20, top),
-            Width = 404,
-            Height = 85,
-            BackColor = Color.FromArgb(241, 245, 249),
-            BorderStyle = BorderStyle.FixedSingle
-        };
-
-        lblStatusHeader = new Label
-        {
-            Text = "Son Talebinizin Durumu:",
-            Font = new Font("Segoe UI", 9, FontStyle.Bold),
-            ForeColor = Color.FromArgb(51, 65, 85),
-            Location = new Point(10, 8),
-            AutoSize = true
-        };
-
-        lblStatusDetail = new Label
-        {
-            Text = "Henüz gönderilmiş bir bildirim bulunmuyor.",
-            Font = new Font("Segoe UI", 8.5f, FontStyle.Italic),
-            ForeColor = Color.FromArgb(100, 116, 139),
-            Location = new Point(10, 30),
-            Size = new Size(380, 48)
-        };
-
-        statusPanel.Controls.Add(lblStatusHeader);
-        statusPanel.Controls.Add(lblStatusDetail);
-        this.Controls.Add(statusPanel);
+    /// <summary>İstemci başlıklarını değiştirmez; durum sorgusu ile gönderim aynı anda çalışabilir.</summary>
+    private HttpRequestMessage CreateRequest(HttpMethod method, string path)
+    {
+        var request = new HttpRequestMessage(method, $"{_appSettings.ServerUrl}/api/Agent/{path}");
+        request.Headers.Add("X-Agent-Token", _appSettings.Token);
+        return request;
     }
 
     private async Task SendTicketAsync()
     {
-        if (string.IsNullOrWhiteSpace(txtMessage.Text))
+        string text = _message.Text.Trim();
+        if (text.Length == 0)
         {
-            MessageBox.Show("Lütfen sorununuzu veya talebinizi açıklayan bir mesaj giriniz.", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            ShowResult(_issue.Checked ? "Önce sorunu yazın." : "Önce istediğiniz programın adını yazın.", Palette.Bad);
+            _message.Focus();
+            return;
+        }
+        if (string.IsNullOrEmpty(_appSettings.Token))
+        {
+            ShowResult("Bu bilgisayar henüz Bilgi İşlem tarafından onaylanmadı. Onaylanınca gönderebilirsiniz.", Palette.Bad);
             return;
         }
 
-        var selected = cmbTicketType.SelectedItem as TicketOption;
-        string ticketType = selected?.Value ?? "HardwareIssue";
-
-        btnSend.Enabled = false;
-        btnSend.Text = "Gönderiliyor...";
-
+        SetSending(true);
+        ShowResult("", Palette.Muted);
         try
         {
-            _httpClient.DefaultRequestHeaders.Clear();
-            _httpClient.DefaultRequestHeaders.Add("X-Agent-Token", _appSettings.Token);
-
-            var req = new
+            using var request = CreateRequest(HttpMethod.Post, "ticket");
+            request.Content = JsonContent.Create(new
             {
-                TicketType = ticketType,
-                Message = txtMessage.Text.Trim()
-            };
-
-            var response = await _httpClient.PostAsJsonAsync($"{_appSettings.ServerUrl}/api/Agent/ticket", req);
+                TicketType = _issue.Checked ? "HardwareIssue" : "SoftwareRequest",
+                Message = text
+            });
+            using var response = await _httpClient.SendAsync(request);
             if (response.IsSuccessStatusCode)
             {
-                MessageBox.Show("Talebiniz başarıyla Sistem Yöneticisine iletildi!", "Başarılı", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                txtMessage.Clear();
+                _message.Clear();
+                _send.Caption = SendButton.DefaultCaption;
+                ShowResult("Talebiniz Bilgi İşlem'e ulaştı. Durumunu aşağıdan izleyebilirsiniz.", Palette.Ok);
                 _onTicketSent?.Invoke();
                 await FetchCurrentTicketStatus();
             }
             else
             {
-                MessageBox.Show("Bildirim gönderilemedi. Sunucu bağlantısını kontrol ediniz.", "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                _send.Caption = "Yeniden dene";
+                ShowResult(response.StatusCode == HttpStatusCode.Unauthorized
+                    ? "Bu bilgisayar henüz onaylı değil. Yazdıklarınız duruyor, onaydan sonra yeniden deneyin."
+                    : "Gönderilemedi. Yazdıklarınız duruyor, biraz sonra yeniden deneyin.", Palette.Bad);
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            MessageBox.Show($"Gönderim hatası: {ex.Message}", "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            _send.Caption = "Yeniden dene";
+            _header.SetConnection(false, "Sunucuya ulaşılamıyor");
+            ShowResult("Sunucuya ulaşılamadı. Ağ bağlantınızı kontrol edip yeniden deneyin. Yazdıklarınız duruyor.", Palette.Bad);
         }
         finally
         {
-            btnSend.Enabled = true;
-            btnSend.Text = "Bildirimi Yönetime İlet";
+            SetSending(false);
         }
+    }
+
+    private void SetSending(bool sending)
+    {
+        _send.Loading = sending;
+        _message.ReadOnly = sending;
+        _issue.Enabled = _software.Enabled = !sending;
     }
 
     private async Task FetchCurrentTicketStatus()
     {
+        if (_checking) return;
+        if (string.IsNullOrEmpty(_appSettings.Token))
+        {
+            _header.SetConnection(false, "Onay bekleniyor");
+            return;
+        }
+
+        _checking = true;
         try
         {
-            if (string.IsNullOrEmpty(_appSettings.Token)) return;
-
-            _httpClient.DefaultRequestHeaders.Clear();
-            _httpClient.DefaultRequestHeaders.Add("X-Agent-Token", _appSettings.Token);
-
-            var response = await _httpClient.GetAsync($"{_appSettings.ServerUrl}/api/Agent/ticket-status");
-            if (response.IsSuccessStatusCode)
+            using var request = CreateRequest(HttpMethod.Get, "ticket-status");
+            using var response = await _httpClient.SendAsync(request);
+            if (!response.IsSuccessStatusCode)
             {
-                var result = await response.Content.ReadFromJsonAsync<TicketStatusResponse>();
-                if (result != null && result.HasTicket)
-                {
-                    string statusText = "";
-                    Color statusBgColor = Color.White;
-
-                    if (result.Status == "InProgress")
-                    {
-                        statusText = $"TALEBİNİZ ALINDI, ŞU AN İLGİLENİLİYOR!\n({result.Title})\nMesaj: {result.Message}";
-                        statusBgColor = Color.FromArgb(219, 234, 254); // Açık mavi
-                    }
-                    else if (result.Status == "Completed")
-                    {
-                        statusText = $"TALEBİNİZ TAMAMLANDI!\n({result.Title})";
-                        statusBgColor = Color.FromArgb(220, 252, 231); // Açık yeşil
-                    }
-                    else
-                    {
-                        statusText = $"Yönetim Onayı Bekliyor...\n({result.Title})";
-                        statusBgColor = Color.FromArgb(254, 249, 195); // Açık sarı
-                    }
-
-                    if (result.Status != _lastTicketStatus)
-                    {
-                        string oldStatus = _lastTicketStatus;
-                        _lastTicketStatus = result.Status;
-
-                        if (!string.IsNullOrEmpty(oldStatus))
-                        {
-                            if (result.Status == "InProgress")
-                            {
-                                _showBalloonNotification?.Invoke("BİDADYU Destek Güncellemesi", "Talebiniz alındı, şu an ilgileniliyor!");
-                            }
-                            else if (result.Status == "Completed")
-                            {
-                                _showBalloonNotification?.Invoke("Talebiniz Tamamlandı", "Destek talebiniz başarıyla tamamlanmıştır.");
-                            }
-                        }
-                    }
-
-                    lblStatusDetail.Text = statusText;
-                    lblStatusDetail.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
-                    statusPanel.BackColor = statusBgColor;
-                }
+                _header.SetConnection(false, response.StatusCode == HttpStatusCode.Unauthorized ? "Onay bekleniyor" : "Sunucu yanıt vermiyor");
+                return;
             }
+
+            _header.SetConnection(true, "Bağlı");
+            var result = await response.Content.ReadFromJsonAsync<TicketStatusResponse>();
+            if (result is not { HasTicket: true }) return;
+
+            _tracker.SetTicket(result);
+            if (result.Status == _lastTicketStatus) return;
+
+            // İlk sorguda eski durum bilinmez, bildirim gösterilmez
+            bool known = _lastTicketStatus.Length > 0;
+            _lastTicketStatus = result.Status;
+            if (!known) return;
+            if (result.Status == "InProgress")
+                _showBalloonNotification?.Invoke("Talebinizle ilgileniliyor", "Bilgi İşlem talebinizi aldı.");
+            else if (result.Status == "Completed")
+                _showBalloonNotification?.Invoke("Talebiniz tamamlandı", "Sorun sürüyorsa yeni bir talep gönderebilirsiniz.");
         }
-        catch { }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        {
+            _header.SetConnection(false, "Sunucuya ulaşılamıyor");
+        }
+        finally
+        {
+            _checking = false;
+        }
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
@@ -309,24 +289,16 @@ public class SupportForm : Form
         if (e.CloseReason == CloseReason.UserClosing)
         {
             e.Cancel = true;
-            this.Hide(); // X butonuna basınca uygulamayı kapatma, sadece gizle (Tray'de kalsın)
+            Hide(); // X düğmesi uygulamayı kapatmaz, saat yanındaki simge kalır
         }
         base.OnFormClosing(e);
     }
-}
 
-public class TicketOption
-{
-    public string Display { get; set; }
-    public string Value { get; set; }
-
-    public TicketOption(string display, string value)
+    protected override void Dispose(bool disposing)
     {
-        Display = display;
-        Value = value;
+        if (disposing) _statusTimer.Dispose();
+        base.Dispose(disposing);
     }
-
-    public override string ToString() => Display;
 }
 
 public class TicketStatusResponse

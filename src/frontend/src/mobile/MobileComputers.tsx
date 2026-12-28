@@ -1,12 +1,19 @@
-import React, { useState } from 'react';
-import { Button, Drawer, Input, Select, Spin } from 'antd';
+import React, { useMemo, useState } from 'react';
+import { Button, Input, message } from 'antd';
+import { SearchOutlined, StarFilled } from '@ant-design/icons';
 import { ApproveButton } from '../components/ApproveButton';
-import { InstalledSoftwareList } from '../components/InstalledSoftwareList';
-import { LoadError } from '../components/Page';
+import { ComputerPanel } from '../components/computers/ComputerPanel';
+import { Empty, LoadError, Loading } from '../components/Page';
 import { ComputerStatus } from '../components/Status';
-import { useResource } from '../hooks/useResource';
-import { matches, timeAgo } from '../lib/format';
-import type { Computer } from '../services/types';
+import { ComputerArt } from '../components/visuals/ComputerArt';
+import { useData } from '../hooks/useData';
+import { setRouteParams, useRoute } from '../hooks/useHash';
+import { useRecentChanges } from '../hooks/useRecentChanges';
+import { activityOf, latestTargets } from '../lib/deployments';
+import { byName, formatOs, matches, timeAgo } from '../lib/format';
+import { usePreferences } from '../lib/preferences';
+import api, { errorText } from '../services/api';
+
 
 const PAGE_SIZE = 30;
 
@@ -14,81 +21,107 @@ const PAGE_SIZE = 30;
 const ORDER: Record<string, number> = { Pending: 0, Online: 1, Offline: 2 };
 
 export const MobileComputers: React.FC = () => {
-  const { data, failed, reload } = useResource<Computer[]>('/Computers', 10_000);
-  const [search, setSearch] = useState('');
-  const [status, setStatus] = useState('all');
+  const { computers, deployments } = useData();
+  const { data, failed, updatedAt, reload } = computers;
+  const { favorites } = usePreferences();
+  const { params } = useRoute();
+  const search = params.get('ara') ?? '';
+  const status = params.get('durum') ?? '';
+  const os = params.get('os') ?? '';
   const [limit, setLimit] = useState(PAGE_SIZE);
-  const [selected, setSelected] = useState<Computer | null>(null);
+  const changes = useRecentChanges(data, (c) => c.id, (c) => `${c.status}${c.isApproved}`);
+  const latest = useMemo(() => latestTargets(deployments.data ?? []), [deployments.data]);
 
   const all = data ?? [];
   const count = (s: string) => all.filter((c) => c.status === s).length;
   const visible = all
-    .filter((c) => status === 'all' || c.status === status)
-    .filter((c) => matches(c.hostname, search) || matches(c.ipAddress, search))
-    .sort(
-      (a, b) =>
-        (ORDER[a.status] ?? 3) - (ORDER[b.status] ?? 3) || a.hostname.localeCompare(b.hostname, 'tr', { numeric: true }),
-    );
+    .filter(
+      (c) =>
+        (!status || (status === 'favori' ? favorites.includes(c.id) : c.status === status)) &&
+        (!os || formatOs(c.osVersion) === os) &&
+        (matches(c.hostname, search) || matches(c.ipAddress, search)),
+    )
+    .sort((a, b) => (ORDER[a.status] ?? 3) - (ORDER[b.status] ?? 3) || byName(a.hostname, b.hostname));
+
+  const setFilter = (values: Record<string, string | null>) => {
+    setRouteParams(values);
+    setLimit(PAGE_SIZE);
+  };
+
+  const remove = async (ids: string[]) => {
+    try {
+      await api.post('/Computers/bulk-delete', ids);
+      message.success('Bilgisayar silindi.');
+      setRouteParams({ ac: null });
+      await reload();
+    } catch (err) {
+      message.error(errorText(err, 'Silinemedi.'));
+    }
+  };
+
+  const chips: [string, string][] = [
+    ['', `Tümü (${all.length})`],
+    ['Pending', `Onay bekleyen (${count('Pending')})`],
+    ['Online', `Çevrimiçi (${count('Online')})`],
+    ['Offline', `Çevrimdışı (${count('Offline')})`],
+    ...(favorites.length ? [['favori', 'Favoriler'] as [string, string]] : []),
+  ];
 
   return (
     <>
       <div className="m-filters">
         <Input
           allowClear
+          prefix={<SearchOutlined />}
           placeholder="Ad veya IP ara"
           aria-label="Bilgisayar ara"
           value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setLimit(PAGE_SIZE);
-          }}
+          onChange={(e) => setFilter({ ara: e.target.value || null })}
         />
-        <Select
-          aria-label="Duruma göre süz"
-          value={status}
-          onChange={(value) => {
-            setStatus(value);
-            setLimit(PAGE_SIZE);
-          }}
-          options={[
-            { value: 'all', label: `Tümü (${all.length})` },
-            { value: 'Pending', label: `Onay bekleyen (${count('Pending')})` },
-            { value: 'Online', label: `Çevrimiçi (${count('Online')})` },
-            { value: 'Offline', label: `Çevrimdışı (${count('Offline')})` },
-          ]}
-        />
-        {failed && <LoadError />}
+        <div className="chips" role="group" aria-label="Duruma göre süz">
+          {chips.map(([value, label]) => (
+            <button key={value} type="button" aria-pressed={status === value} onClick={() => setFilter({ durum: value || null })}>{label}</button>
+          ))}
+          {os && <button type="button" aria-pressed="true" onClick={() => setFilter({ os: null })}>{os} ×</button>}
+        </div>
+        {failed && <LoadError updatedAt={updatedAt} onRetry={reload} />}
       </div>
 
-      {!data && !failed && <Spin style={{ display: 'block', margin: '48px auto' }} />}
-      {data && visible.length === 0 && <p className="empty">Bilgisayar bulunamadı.</p>}
-
-      {visible.slice(0, limit).map((c) => (
-        <article key={c.id} className="m-item">
-          <div className="m-item-top">
-            <h2>{c.hostname}</h2>
-            <ComputerStatus status={c.status} />
-          </div>
-          <div className="m-item-meta">
-            <span className="num">{c.ipAddress ?? 'IP yok'}</span>
-            {c.lastSeen && `, ${timeAgo(c.lastSeen)} görüldü`}
-          </div>
-          <div className="row-actions">
-            <Button onClick={() => setSelected(c)}>Yazılımlar</Button>
-            <ApproveButton computer={c} onDone={reload} />
-          </div>
-        </article>
-      ))}
-
-      {visible.length > limit && (
-        <Button block style={{ marginTop: 16 }} onClick={() => setLimit(limit + PAGE_SIZE)}>
-          Daha fazla göster ({visible.length - limit})
-        </Button>
+      {!data && !failed && <Loading />}
+      {data && visible.length === 0 && (
+        <Empty art="computers" action={(search || status || os) && <Button onClick={() => setFilter({ ara: null, durum: null, os: null })}>Süzgeçleri temizle</Button>}>
+          {all.length ? 'Bu süzgeçle eşleşen bilgisayar yok.' : 'Henüz bilgisayar yok.'}
+        </Empty>
       )}
 
-      <Drawer title={selected?.hostname} placement="bottom" size="85%" open={!!selected} onClose={() => setSelected(null)}>
-        {selected && <InstalledSoftwareList key={selected.id} computerId={selected.id} />}
-      </Drawer>
+      {visible.slice(0, limit).map((c) => {
+        const activity = activityOf(c, latest.get(c.id));
+        return (
+          <article key={c.id} className="m-item" data-change={changes.get(c.id)}>
+            <button type="button" className="m-item-open" onClick={() => setRouteParams({ ac: c.id }, true)}>
+              <ComputerArt state={activity} size={56} decorative />
+              <span>
+                <strong>{c.hostname} {favorites.includes(c.id) && <StarFilled className="star" aria-label="Favori" />}</strong>
+                <small className="mono">{c.ipAddress ?? 'IP yok'}</small>
+                <small>{c.lastSeen ? `${timeAgo(c.lastSeen)} görüldü` : 'Henüz bağlanmadı'}</small>
+              </span>
+              <ComputerStatus status={c.status} />
+            </button>
+            {c.status === 'Pending' && <div className="row-actions"><ApproveButton computer={c} onDone={reload} /></div>}
+          </article>
+        );
+      })}
+      {visible.length > limit && (
+        <Button block onClick={() => setLimit(limit + PAGE_SIZE)}>Daha fazla göster ({visible.length - limit})</Button>
+      )}
+
+      <ComputerPanel
+        computer={all.find((c) => c.id === params.get('ac'))}
+        siblings={visible}
+        onOpen={(id) => setRouteParams({ ac: id })}
+        onClose={() => setRouteParams({ ac: null })}
+        onDelete={remove}
+      />
     </>
   );
 };

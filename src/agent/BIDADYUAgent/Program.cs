@@ -49,34 +49,34 @@ var trayThread = new Thread(() =>
 
     supportForm = new SupportForm(httpClient, appSettings, () =>
     {
-        trayIcon.ShowBalloonTip(3000, "Bildirim Gönderildi", "Talebiniz Sistem Yöneticisine iletildi!", ToolTipIcon.Info);
+        trayIcon.ShowBalloonTip(3000, "Talebiniz gönderildi", "Bilgi İşlem'e ulaştı.", ToolTipIcon.Info);
     }, (title, message) =>
     {
         trayIcon.ShowBalloonTip(4000, title, message, ToolTipIcon.Info);
     });
 
     var contextMenu = new ContextMenuStrip();
-    contextMenu.Items.Add("Destek & Bildirim Formu", null, (s, e) =>
+    contextMenu.Items.Add("Destek formunu aç", null, (s, e) =>
     {
         if (supportForm != null)
         {
             supportForm.Show();
-            supportForm.BringToFront();
             supportForm.WindowState = FormWindowState.Normal;
+            supportForm.Activate();
         }
     });
     contextMenu.Items.Add("-");
-    contextMenu.Items.Add("PC Bilgisi", null, (s, e) =>
+    contextMenu.Items.Add("Bilgisayar bilgisi", null, (s, e) =>
     {
         string devIdShort = !string.IsNullOrEmpty(appSettings.DeviceId) && appSettings.DeviceId.Length >= 8 
             ? appSettings.DeviceId.Substring(0, 8).ToUpper() 
             : (appSettings.DeviceId?.ToUpper() ?? "YENİ");
         MessageBox.Show(
-            $"Bilgisayar Adı: {Environment.MachineName}\nCihaz ID: #{devIdShort}\nSunucu: {appSettings.ServerUrl}",
-            "BIDADYU Agent - PC Bilgisi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            $"Bilgisayar adı: {Environment.MachineName}\nCihaz ID: #{devIdShort}\nSunucu: {appSettings.ServerUrl}",
+            "BİDADYU Agent", MessageBoxButtons.OK, MessageBoxIcon.Information);
     });
     contextMenu.Items.Add("-");
-    var consoleMenuItem = new ToolStripMenuItem("Konsol Penceresini Göster/Gizle");
+    var consoleMenuItem = new ToolStripMenuItem("Konsol penceresini göster veya gizle");
     consoleMenuItem.Click += (s, e) =>
     {
         ConsoleHelper.ToggleConsole();
@@ -96,13 +96,13 @@ var trayThread = new Thread(() =>
         if (supportForm != null)
         {
             supportForm.Show();
-            supportForm.BringToFront();
             supportForm.WindowState = FormWindowState.Normal;
+            supportForm.Activate();
         }
     };
 
-    trayIcon.ShowBalloonTip(2000, "BIDADYU Agent Başlatıldı",
-        $"Agent çalışıyor. Arıza ya da eksik program bildirimi için çift tıklayın.\n{Environment.MachineName}", ToolTipIcon.Info);
+    trayIcon.ShowBalloonTip(2000, "BİDADYU Agent çalışıyor",
+        "Arıza bildirmek veya program istemek için saatin yanındaki simgeye çift tıklayın.", ToolTipIcon.Info);
 
     Application.Run(); // WinForms mesaj döngüsü
 });

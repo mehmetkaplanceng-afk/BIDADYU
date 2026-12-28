@@ -1,9 +1,16 @@
 import React, { useState } from 'react';
-import { Alert, Button, Form, Input, InputNumber, Popconfirm, Spin, message } from 'antd';
-import { Page } from '../components/Page';
+import { Alert, Button, Form, Input, InputNumber, Popconfirm, Segmented, Switch, message } from 'antd';
+import { BgColorsOutlined, MailOutlined, SafetyCertificateOutlined, UserOutlined } from '@ant-design/icons';
+import { Loading, LoadError, Page } from '../components/Page';
 import { Recaptcha } from '../components/Recaptcha';
 import { Status } from '../components/Status';
+import { Avatar } from '../components/ui/bits';
+import { useData } from '../hooks/useData';
+import { useRoute } from '../hooks/useHash';
+import { usePermissions } from '../hooks/usePermissions';
 import { useResource } from '../hooks/useResource';
+import { ROLES, roleLabel } from '../lib/permissions';
+import { setPreferences, usePreferences, type Preferences } from '../lib/preferences';
 import api, { errorText } from '../services/api';
 import type { User } from '../services/types';
 
@@ -76,12 +83,12 @@ const EmailSection: React.FC<SectionProps & { user: User; onChangeEmail: () => v
   };
 
   return (
-    <section className="panel">
-      <div className="panel-head">
-        <h2 className="section-title">E-posta gönderimi</h2>
+    <section className="card setting">
+      <div className="card-head">
+        <h2>E-posta gönderimi</h2>
         {email ? <Status tone="ok">Ayarlandı</Status> : <Status tone="idle">Kapalı</Status>}
       </div>
-      <p className="panel-text">Şifresini unutan kullanıcılara sıfırlama bağlantısı bu hesaptan gönderilir.</p>
+      <p className="setting-text">Şifresini unutan kullanıcılara sıfırlama bağlantısı bu hesaptan gönderilir.</p>
       <Form
         form={form}
         layout="vertical"
@@ -218,18 +225,18 @@ const RecaptchaSection: React.FC<SectionProps> = ({ settings: { recaptchaSiteKey
   };
 
   return (
-    <section className="panel">
-      <div className="panel-head">
-        <h2 className="section-title">Robot doğrulaması (reCAPTCHA)</h2>
+    <section className="card setting">
+      <div className="card-head">
+        <h2>Robot doğrulaması (reCAPTCHA)</h2>
         {recaptchaSiteKey ? <Status tone="ok">Açık</Status> : <Status tone="idle">Kapalı</Status>}
       </div>
-      <p className="panel-text">
+      <p className="setting-text">
         Giriş ve şifre sıfırlama ekranlarına "Ben robot değilim" kutusu ekler. Açıkken sunucunun ve kullanıcıların
         internete erişmesi gerekir.
       </p>
       {recaptchaSiteKey && !editing ? (
         <>
-          <p className="panel-text">Site anahtarı: <code>{recaptchaSiteKey}</code></p>
+          <p className="setting-text">Site anahtarı: <code>{recaptchaSiteKey}</code></p>
           <div className="row-actions">
             <Button onClick={() => setEditing(true)}>Anahtarları değiştir</Button>
             <Popconfirm
@@ -268,7 +275,7 @@ const RecaptchaSection: React.FC<SectionProps> = ({ settings: { recaptchaSiteKey
           </Form.Item>
           {previewKey && (
             <>
-              <p className="panel-text">Anahtarların çalıştığını görmek için kutuyu işaretleyin:</p>
+              <p className="setting-text">Anahtarların çalıştığını görmek için kutuyu işaretleyin:</p>
               <Recaptcha key={`${previewKey}-${attempt}`} siteKey={previewKey} onChange={setToken} />
             </>
           )}
@@ -285,18 +292,162 @@ const RecaptchaSection: React.FC<SectionProps> = ({ settings: { recaptchaSiteKey
   );
 };
 
-export const SettingsPage: React.FC<{ user: User; onChangeEmail: () => void }> = ({ user, onChangeEmail }) => {
-  const { data, failed, reload } = useResource<Settings>('/Settings');
+const ProfileSection: React.FC = () => {
+  const { user, onChangeEmail, onChangePassword, onLogout } = useData();
+  const name = `${user.firstName} ${user.lastName}`.trim() || user.username;
   return (
-    <Page title="Ayarlar" description="E-posta gönderimi ve giriş güvenliği" failed={failed}>
-      {data ? (
-        <>
-          <EmailSection settings={data} reload={reload} user={user} onChangeEmail={onChangeEmail} />
-          <RecaptchaSection settings={data} reload={reload} />
-        </>
-      ) : (
-        !failed && <Spin style={{ display: 'block', margin: '48px auto' }} />
+    <section className="card setting">
+      <div className="profile-hero">
+        <Avatar name={name} size={64} />
+        <div>
+          <h2>{name}</h2>
+          <span className="cell-sub">{user.username}</span>
+        </div>
+      </div>
+      <div className="setting-row">
+        <div>
+          <strong>Yetki: {roleLabel(user.roles[0])}</strong>
+          <small>{ROLES.find((r) => r.value === user.roles[0])?.description}</small>
+        </div>
+      </div>
+      <div className="setting-row">
+        <div>
+          <strong>E-posta adresi</strong>
+          <small>{user.email || 'Eklenmemiş. Şifrenizi unutursanız sıfırlama bağlantısı gönderilemez.'}</small>
+        </div>
+        <Button onClick={onChangeEmail}>{user.email ? 'Değiştir' : 'E-posta ekle'}</Button>
+      </div>
+      <div className="setting-row">
+        <div>
+          <strong>Şifre</strong>
+          <small>Değiştirdiğinizde diğer cihazlardaki oturumlarınız kapanır.</small>
+        </div>
+        <Button onClick={onChangePassword}>Şifre değiştir</Button>
+      </div>
+      <div className="setting-row">
+        <div>
+          <strong>Oturum</strong>
+          <small>Ortak kullanılan bir bilgisayardaysanız işiniz bitince çıkış yapın.</small>
+        </div>
+        <Button onClick={onLogout}>Çıkış yap</Button>
+      </div>
+    </section>
+  );
+};
+
+const AppearanceSection: React.FC = () => {
+  const { theme, motion, density, ticketToasts, guideDone } = usePreferences();
+  return (
+    <section className="card setting">
+      <div className="card-head"><h2>Görünüm ve bildirimler</h2></div>
+      <p className="setting-text">Yalnızca bu tarayıcıda geçerlidir, diğer kullanıcıları etkilemez.</p>
+      <div className="setting-row">
+        <div>
+          <strong>Tema</strong>
+          <small>Sistem seçiliyken bilgisayarınızın ayarına uyar.</small>
+        </div>
+        <Segmented<Preferences['theme']>
+          aria-label="Tema"
+          value={theme}
+          onChange={(value) => setPreferences({ theme: value })}
+          options={[{ value: 'light', label: 'Açık' }, { value: 'dark', label: 'Koyu' }, { value: 'system', label: 'Sistem' }]}
+        />
+      </div>
+      <div className="setting-row">
+        <div>
+          <strong>Hareketler</strong>
+          <small>Azaltıldığında geçişler ve animasyonlar durur.</small>
+        </div>
+        <Segmented<Preferences['motion']>
+          aria-label="Hareketler"
+          value={motion}
+          onChange={(value) => setPreferences({ motion: value })}
+          options={[{ value: 'full', label: 'Açık' }, { value: 'reduced', label: 'Azaltılmış' }, { value: 'system', label: 'Sistem' }]}
+        />
+      </div>
+      <div className="setting-row">
+        <div>
+          <strong>Liste yoğunluğu</strong>
+          <small>Sıkışık görünümde ekrana daha çok satır sığar.</small>
+        </div>
+        <Segmented<Preferences['density']>
+          aria-label="Liste yoğunluğu"
+          value={density}
+          onChange={(value) => setPreferences({ density: value })}
+          options={[{ value: 'comfortable', label: 'Rahat' }, { value: 'compact', label: 'Sıkışık' }]}
+        />
+      </div>
+      <div className="setting-row">
+        <label htmlFor="ticket-toasts">
+          <strong>Yeni talep bildirimi</strong>
+          <small>Panel açıkken gelen talepler köşede gösterilir.</small>
+        </label>
+        <Switch id="ticket-toasts" checked={ticketToasts} onChange={(value) => setPreferences({ ticketToasts: value })} />
+      </div>
+      {guideDone && (
+        <div className="setting-row">
+          <div>
+            <strong>Başlangıç adımları</strong>
+            <small>Genel bakıştaki kurulum adımlarını yeniden gösterir.</small>
+          </div>
+          <Button onClick={() => setPreferences({ guideDone: false })}>Yeniden göster</Button>
+        </div>
       )}
+    </section>
+  );
+};
+
+const SystemSection: React.FC<{ section: string }> = ({ section }) => {
+  const { user, onChangeEmail } = useData();
+  const { data, failed, updatedAt, reload } = useResource<Settings>('/Settings');
+  if (!data) return failed ? <LoadError updatedAt={updatedAt} onRetry={reload} /> : <Loading />;
+  return section === 'eposta' ? (
+    <EmailSection settings={data} reload={reload} user={user} onChangeEmail={onChangeEmail} />
+  ) : (
+    <RecaptchaSection settings={data} reload={reload} />
+  );
+};
+
+const PERSONAL = [
+  { key: 'profil', label: 'Profil ve şifre', icon: <UserOutlined /> },
+  { key: 'gorunum', label: 'Görünüm ve bildirimler', icon: <BgColorsOutlined /> },
+];
+const SYSTEM = [
+  { key: 'eposta', label: 'E-posta gönderimi', icon: <MailOutlined /> },
+  { key: 'recaptcha', label: 'Robot doğrulaması', icon: <SafetyCertificateOutlined /> },
+];
+
+export const SettingsPage: React.FC = () => {
+  const { isSuperAdmin } = usePermissions();
+  const { params } = useRoute();
+  const groups = [
+    { title: 'Kişisel', items: PERSONAL },
+    ...(isSuperAdmin ? [{ title: 'Sistem', items: SYSTEM }] : []),
+  ];
+  const requested = params.get('bolum');
+  const section = groups.flatMap((g) => g.items).find((i) => i.key === requested)?.key ?? 'profil';
+  return (
+    <Page title="Ayarlar" description="Hesabınız, görünüm tercihleri ve sistem ayarları">
+      <div className="settings">
+        <nav aria-label="Ayar bölümleri">
+          {groups.map((g) => (
+            <div key={g.title}>
+              <h2>{g.title}</h2>
+              {g.items.map((i) => (
+                <a key={i.key} href={`#ayarlar?bolum=${i.key}`} aria-current={i.key === section ? 'page' : undefined}>
+                  {i.icon}
+                  {i.label}
+                </a>
+              ))}
+            </div>
+          ))}
+        </nav>
+        <div className="page-enter" key={section}>
+          {section === 'profil' && <ProfileSection />}
+          {section === 'gorunum' && <AppearanceSection />}
+          {SYSTEM.some((i) => i.key === section) && <SystemSection section={section} />}
+        </div>
+      </div>
     </Page>
   );
 };

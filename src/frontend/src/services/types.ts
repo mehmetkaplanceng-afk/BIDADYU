@@ -2,6 +2,10 @@ export interface Ticket {
   id: string;
   title: string;
   message: string;
+  /** Info: program talebi, Warning: arıza kaydı */
+  type: string;
+  /** Talebin geldiği bilgisayar */
+  entityId: string | null;
   status: 'Pending' | 'InProgress' | 'Completed';
   createdAt: string;
 }
@@ -60,6 +64,8 @@ export interface DeploymentTarget {
   status: string;
   message: string | null;
   lastSeen: string | null;
+  startedAt: string | null;
+  completedAt: string | null;
 }
 
 export interface Deployment {

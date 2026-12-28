@@ -1,255 +1,121 @@
-import React, { useState } from 'react';
-import { Button, Form, Input, Modal, Popconfirm, Radio, Select, Table, message } from 'antd';
-import { Empty, Page } from '../components/Page';
-import { Status } from '../components/Status';
-import { useResource } from '../hooks/useResource';
-import { formatDateTime, parseUtc, plainText } from '../lib/format';
-import { installHint } from '../lib/installErrors';
-import api, { errorText } from '../services/api';
-import type { Computer, Deployment, DeploymentTarget, Package } from '../services/types';
+import React from 'react';
+import { Button, Input, Segmented, Table } from 'antd';
+import { SearchOutlined, SendOutlined } from '@ant-design/icons';
+import { JobStatus } from '../components/deployments/JobStatus';
+import { Tracking } from '../components/deployments/Tracking';
+import { Wizard } from '../components/deployments/Wizard';
+import { Empty, Loading, Page } from '../components/Page';
+import { JobProgress, SoftwareIcon } from '../components/ui/bits';
+import { useData } from '../hooks/useData';
+import { setRouteParams, useRoute } from '../hooks/useHash';
+import { useRecentChanges } from '../hooks/useRecentChanges';
+import { jobSummary } from '../lib/deployments';
+import { formatDateTime, matches, timeAgo } from '../lib/format';
+import { usePreferences } from '../lib/preferences';
+import type { Deployment } from '../services/types';
 
-const INSTALL = 1;
-const COPY_ONLY = 5;
-
-const isOffline = (t: DeploymentTarget) => !t.lastSeen || Date.now() - parseUtc(t.lastSeen).getTime() > 45_000;
-
-const TargetStatus: React.FC<{ target: DeploymentTarget }> = ({ target }) => {
-  switch (target.status) {
-    case 'Success':
-      return <Status tone="ok">Tamamlandı</Status>;
-    case 'Failed':
-      return <Status tone="bad">Başarısız</Status>;
-    case 'Downloading':
-      return <Status tone="busy">İndiriliyor</Status>;
-    case 'Installing':
-      return <Status tone="busy">Kuruluyor</Status>;
-    default:
-      return isOffline(target) ? (
-        <Status tone="idle">Çevrimdışı, bağlanınca başlayacak</Status>
-      ) : (
-        <Status tone="wait">Sırada</Status>
-      );
-  }
+const FILTERS: Record<string, [string, (d: Deployment) => boolean]> = {
+  '': ['Tümü', () => true],
+  suren: ['Bitmeyen', (d) => !jobSummary(d).done],
+  hatali: ['Hatalı', (d) => jobSummary(d).failed > 0],
 };
 
-const TargetMessage: React.FC<{ target: DeploymentTarget }> = ({ target }) => {
-  const text = plainText(target.message);
-  const hint = target.status === 'Failed' ? installHint(text) : null;
-  return (
-    <>
-      {text || '—'}
-      {hint && <span className="cell-sub">{hint}</span>}
-    </>
-  );
-};
-
-const JobStatus: React.FC<{ job: Deployment }> = ({ job }) => {
-  const finished = job.successCount + job.failedCount;
-  if (finished === job.totalTargets) {
-    return job.failedCount === 0 ? (
-      <Status tone="ok">Tamamlandı</Status>
-    ) : (
-      <Status tone="bad">{job.failedCount} bilgisayarda başarısız</Status>
-    );
-  }
-  const started = finished > 0 || job.targetComputers.some((t) => ['Downloading', 'Installing'].includes(t.status));
-  return started ? <Status tone="busy">Sürüyor</Status> : <Status tone="wait">Bekliyor</Status>;
-};
-
-interface Props {
-  /** Pencere bu paket seçili olarak açılır */
-  packageId?: string;
-  startNew?: boolean;
-  /** Satırı açık gösterilecek dağıtım */
-  expandedId?: string;
-}
-
-export const DeploymentsPage: React.FC<Props> = ({ packageId, startNew, expandedId }) => {
-  const { data, failed, reload } = useResource<Deployment[]>('/Deployments', 6_000);
-  const packages = useResource<Package[]>('/Packages');
-  const computers = useResource<Computer[]>('/Computers');
-  const [creating, setCreating] = useState(!!packageId || !!startNew);
-  const [expanded, setExpanded] = useState<readonly React.Key[]>(expandedId ? [expandedId] : []);
-  const [saving, setSaving] = useState(false);
-  const [form] = Form.useForm();
-
-  const deployable = (packages.data ?? []).filter((p) => p.fileSizeBytes > 0);
-  const targets = (computers.data ?? [])
-    .filter((c) => c.isApproved)
-    .sort((a, b) => a.hostname.localeCompare(b.hostname, 'tr', { numeric: true }));
-
-  const close = () => {
-    setCreating(false);
-    // Yenilenince pencere tekrar açılmasın
-    window.location.replace('#dagitimlar');
-  };
-
-  const create = async (values: { packageId: string; action: number; targetComputerIds: string[]; description?: string }) => {
-    const pkg = deployable.find((p) => p.id === values.packageId)!;
-    setSaving(true);
-    try {
-      await api.post('/Deployments', { ...values, softwareId: pkg.softwareId, softwareVersionId: pkg.softwareVersionId });
-      message.success('Dağıtım başlatıldı. İlerlemeyi bu sayfadan izleyebilirsiniz.');
-      close();
-      await reload();
-    } catch (err) {
-      message.error(errorText(err, 'Dağıtım başlatılamadı.'));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const openNew = () => {
-    void packages.reload();
-    void computers.reload();
-    setCreating(true);
-  };
-
-  const remove = async (job: Deployment) => {
-    try {
-      await api.delete(`/Deployments/${job.id}`);
-      await reload();
-    } catch (err) {
-      message.error(errorText(err, 'Dağıtım silinemedi.'));
-    }
-  };
+const List: React.FC = () => {
+  const { deployments } = useData();
+  const { data, failed, updatedAt, reload } = deployments;
+  const { density } = usePreferences();
+  const { params } = useRoute();
+  const search = params.get('ara') ?? '';
+  const filter = FILTERS[params.get('durum') ?? ''] ? (params.get('durum') ?? '') : '';
+  const changes = useRecentChanges(data, (d) => d.id, (d) => `${d.successCount}/${d.failedCount}`);
+  const all = data ?? [];
+  const visible = all.filter((d) => FILTERS[filter][1](d) && (matches(d.softwareName, search) || matches(d.jobNumber, search)));
+  const start = <Button type="primary" icon={<SendOutlined />} href="#dagitimlar?yeni=1">Yeni dağıtım</Button>;
 
   return (
     <Page
       title="Dağıtımlar"
-      description="Bilgisayarlara gönderilen kurulumlar. Sonucu bilgisayar bazında görmek için satırı açın."
+      description="Bilgisayarlara gönderilen kurulumlar ve sonuçları"
       failed={failed}
-      actions={
-        <Button
-          type="primary"
-          onClick={openNew}
-        >
-          Yeni dağıtım
-        </Button>
-      }
+      updatedAt={updatedAt}
+      onRetry={reload}
+      actions={start}
     >
-      <Table<Deployment>
-        size="middle"
-        rowKey="id"
-        loading={!data && !failed}
-        dataSource={data ?? []}
-        pagination={{ pageSize: 20, hideOnSinglePage: true }}
-        locale={{ emptyText: <Empty action={<Button onClick={openNew}>Yeni dağıtım</Button>}>Henüz dağıtım yapılmadı.</Empty> }}
-        expandable={{
-          expandedRowKeys: expanded,
-          onExpandedRowsChange: setExpanded,
-          expandedRowRender: (job) => (
-            <Table<DeploymentTarget>
-              size="small"
-              rowKey="computerId"
-              dataSource={[...job.targetComputers].sort((a, b) => a.hostname.localeCompare(b.hostname, 'tr', { numeric: true }))}
-              pagination={{ pageSize: 20, hideOnSinglePage: true }}
-              columns={[
-                { title: 'Bilgisayar', dataIndex: 'hostname' },
-                { title: 'IP adresi', render: (_, t) => <span className="num">{t.ipAddress ?? '—'}</span> },
-                { title: 'Durum', render: (_, t) => <TargetStatus target={t} /> },
-                { title: 'Ayrıntı', render: (_, t) => <TargetMessage target={t} /> },
-              ]}
-            />
-          ),
-        }}
-        columns={[
-          {
-            title: 'Yazılım',
-            render: (_, j) => (
-              <>
-                <span className="cell-main">{j.softwareName} {j.version}</span>
-                <span className="cell-sub num" style={{ whiteSpace: 'nowrap' }}>{j.jobNumber}</span>
-              </>
-            ),
-          },
-          { title: 'İşlem', render: (_, j) => (j.action === 'CopyOnly' ? 'Kopyalama' : 'Kurulum') },
-          { title: 'Tamamlanan', render: (_, j) => <span className="num">{j.successCount} / {j.totalTargets}</span> },
-          { title: 'Durum', render: (_, j) => <JobStatus job={j} /> },
-          { title: 'Başlatıldı', width: 170, render: (_, j) => formatDateTime(j.createdAt) },
-          {
-            width: 80,
-            align: 'right',
-            render: (_, j) => (
-              <Popconfirm
-                title="Dağıtım silinsin mi?"
-                description="Henüz başlamamış bilgisayarlarda iptal edilir."
-                okText="Sil"
-                cancelText="Vazgeç"
-                onConfirm={() => remove(j)}
-              >
-                <Button>Sil</Button>
-              </Popconfirm>
-            ),
-          },
-        ]}
-      />
-
-      <Modal
-        title="Yeni dağıtım"
-        open={creating}
-        okText="Dağıtımı başlat"
-        cancelText="Vazgeç"
-        confirmLoading={saving}
-        destroyOnHidden
-        onCancel={close}
-        onOk={form.submit}
-      >
-        <Form
-          form={form}
-          layout="vertical"
-          requiredMark={false}
-          preserve={false}
-          initialValues={{ packageId, action: INSTALL, targetComputerIds: [] }}
-          onFinish={create}
-        >
-          <Form.Item
-            name="packageId"
-            label="Paket"
-            extra={packages.data && deployable.length === 0 ? 'Önce Paketler sayfasından bir paket yükleyin.' : undefined}
-            rules={[{ required: true, message: 'Dağıtılacak paketi seçin.' }]}
-          >
-            <Select
-              showSearch={{ optionFilterProp: 'label' }}
-              placeholder="Seçin"
-              options={deployable.map((p) => ({ value: p.id, label: `${p.softwareName} ${p.version} (${p.fileName})` }))}
-            />
-          </Form.Item>
-          <Form.Item name="action" label="İşlem">
-            <Radio.Group
-              options={[
-                { value: INSTALL, label: 'Sessizce kur' },
-                { value: COPY_ONLY, label: 'Yalnızca dosyayı kopyala' },
-              ]}
-            />
-          </Form.Item>
-          <Form.Item label="Bilgisayarlar" required>
-            <Form.Item name="targetComputerIds" noStyle rules={[{ required: true, message: 'En az bir bilgisayar seçin.' }]}>
-              <Select
-                mode="multiple"
-                maxTagCount={6}
-                showSearch={{ optionFilterProp: 'label' }}
-                placeholder="Seçin"
-                options={targets.map((c) => ({
-                  value: c.id,
-                  label: c.status === 'Online' ? c.hostname : `${c.hostname} (çevrimdışı)`,
-                }))}
-              />
-            </Form.Item>
-            <Button
-              type="link"
-              style={{ padding: 0 }}
-              disabled={targets.length === 0}
-              onClick={() => form.setFieldValue('targetComputerIds', targets.map((c) => c.id))}
-            >
-              Tümünü seç ({targets.length})
-            </Button>
-          </Form.Item>
-          <Form.Item name="description" label="Not">
-            <Input />
-          </Form.Item>
-        </Form>
-      </Modal>
+      {all.length > 0 && (
+        <div className="toolbar">
+          <Input
+            allowClear
+            className="toolbar-search"
+            prefix={<SearchOutlined />}
+            placeholder="Program veya iş numarası ara"
+            aria-label="Dağıtım ara"
+            value={search}
+            onChange={(e) => setRouteParams({ ara: e.target.value || null })}
+          />
+          <Segmented
+            aria-label="Duruma göre süz"
+            value={filter}
+            onChange={(value) => setRouteParams({ durum: value || null })}
+            options={Object.entries(FILTERS).map(([value, [label, test]]) => ({ value, label: `${label} (${all.filter(test).length})` }))}
+          />
+        </div>
+      )}
+      {!data && !failed && <Loading />}
+      {data && visible.length === 0 && (
+        <div className="card">
+          {all.length === 0 ? <Empty art="deployments" action={start}>Henüz dağıtım yapılmadı.</Empty> : <Empty>Bu süzgeçle eşleşen dağıtım yok.</Empty>}
+        </div>
+      )}
+      {visible.length > 0 && (
+        <Table<Deployment>
+          className="card-table"
+          scroll={{ x: 900 }}
+          size={density === 'compact' ? 'small' : 'middle'}
+          rowKey="id"
+          sticky
+          dataSource={visible}
+          rowClassName={(d) => (changes.has(d.id) ? `row-${changes.get(d.id)}` : '')}
+          pagination={{ pageSize: 25, hideOnSinglePage: true, showSizeChanger: false }}
+          columns={[
+            {
+              title: 'Program',
+              render: (_, d) => (
+                <a className="device-name cell-main" href={`#dagitimlar?takip=${d.id}`}>
+                  <SoftwareIcon name={d.softwareName} size={34} />
+                  <span>
+                    {d.softwareName} {d.version}
+                    <span className="cell-sub mono">{d.jobNumber}</span>
+                  </span>
+                </a>
+              ),
+            },
+            { title: 'İşlem', width: 110, render: (_, d) => (d.action === 'CopyOnly' ? 'Kopyalama' : 'Kurulum') },
+            {
+              title: 'İlerleme',
+              width: 220,
+              render: (_, d) => {
+                const s = jobSummary(d);
+                return (
+                  <span className="rows-progress">
+                    <JobProgress {...s} label={`${s.success} başarılı, ${s.failed} başarısız, ${s.total - s.finished} bekleyen`} />
+                    <small className="num">{s.finished} / {s.total}</small>
+                  </span>
+                );
+              },
+            },
+            { title: 'Durum', width: 190, render: (_, d) => <JobStatus job={d} /> },
+            { title: 'Başlatıldı', width: 140, render: (_, d) => <span title={formatDateTime(d.createdAt)}>{timeAgo(d.createdAt)}</span> },
+          ]}
+        />
+      )}
     </Page>
   );
+};
+
+export const DeploymentsPage: React.FC = () => {
+  const { params } = useRoute();
+  // "ac" eski bağlantılarda kullanılıyordu
+  const jobId = params.get('takip') ?? params.get('ac');
+  if (jobId) return <Tracking key={jobId} jobId={jobId} />;
+  return params.has('yeni') || params.has('paket') ? <Wizard /> : <List />;
 };

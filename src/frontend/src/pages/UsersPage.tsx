@@ -1,13 +1,18 @@
 import React, { useState } from 'react';
-import { Alert, Button, Form, Input, Modal, Popconfirm, Radio, Table, Typography, message } from 'antd';
-import { Page } from '../components/Page';
+import { Alert, Button, Dropdown, Form, Input, Modal, Radio, Table, Tag, Typography, message } from 'antd';
+import { MoreOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
+import { Empty, Loading, Page } from '../components/Page';
 import { Status } from '../components/Status';
+import { SidePanel } from '../components/ui/SidePanel';
+import { Avatar } from '../components/ui/bits';
+import { useData } from '../hooks/useData';
 import { usePermissions } from '../hooks/usePermissions';
 import { useResource } from '../hooks/useResource';
 import { formatDateTime, matches, timeAgo } from '../lib/format';
 import { ROLES, roleLabel } from '../lib/permissions';
+import { usePreferences } from '../lib/preferences';
 import api, { errorText } from '../services/api';
-import type { Account, User } from '../services/types';
+import type { Account } from '../services/types';
 
 // Birbirine karışan karakterler (0/O, 1/l/I) yok: şifre elden veya telefonda iletilecek
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -27,8 +32,10 @@ interface FormValues {
   role: string;
 }
 
-export const UsersPage: React.FC<{ me: User }> = ({ me }) => {
-  const { data, failed, reload } = useResource<Account[]>('/Users');
+export const UsersPage: React.FC = () => {
+  const { user: me } = useData();
+  const { density } = usePreferences();
+  const { data, failed, updatedAt, reload } = useResource<Account[]>('/Users');
   const { isSuperAdmin } = usePermissions();
   const [editing, setEditing] = useState<Account | 'new' | null>(null);
   const [handover, setHandover] = useState<{ username: string; password: string } | null>(null);
@@ -91,43 +98,70 @@ export const UsersPage: React.FC<{ me: User }> = ({ me }) => {
     }
   };
 
+  const confirmReset = (u: Account) =>
+    Modal.confirm({
+      title: `${fullName(u)} için geçici şifre verilsin mi?`,
+      content: 'Mevcut şifresi geçersiz olur, açık oturumları kapanır.',
+      okText: 'Şifre ver',
+      cancelText: 'Vazgeç',
+      onOk: () => resetPassword(u),
+    });
+
+  const confirmClose = (u: Account) =>
+    Modal.confirm({
+      title: `${fullName(u)} hesabı kapatılsın mı?`,
+      content: 'Panele giremez. İstediğinizde yeniden açabilirsiniz.',
+      okText: 'Hesabı kapat',
+      okButtonProps: { danger: true },
+      cancelText: 'Vazgeç',
+      onOk: () => setActive(u, false),
+    });
+
   return (
     <Page
       title="Kullanıcılar"
       description="Panele girebilen kişiler ve yetkileri"
       failed={failed}
-      actions={<Button type="primary" onClick={() => open('new')}>Kullanıcı ekle</Button>}
+      updatedAt={updatedAt}
+      onRetry={reload}
+      actions={<Button type="primary" icon={<PlusOutlined />} onClick={() => open('new')}>Kullanıcı ekle</Button>}
     >
       {all.length > 8 && (
         <div className="toolbar">
           <Input
             allowClear
+            className="toolbar-search"
+            prefix={<SearchOutlined />}
             placeholder="Ad veya e-posta ara"
             aria-label="Kullanıcı ara"
-            style={{ width: 260 }}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
       )}
-      <Table<Account>
-        size="middle"
+      {!data && !failed && <Loading />}
+      {data && <Table<Account>
+        className="card-table"
+        scroll={{ x: 720 }}
+        size={density === 'compact' ? 'small' : 'middle'}
         rowKey="id"
-        loading={!data && !failed}
         dataSource={visible}
-        pagination={{ pageSize: 20, hideOnSinglePage: true }}
-        locale={{ emptyText: <p className="empty">Aramayla eşleşen kullanıcı yok.</p> }}
+        pagination={{ pageSize: 20, hideOnSinglePage: true, showSizeChanger: false }}
+        locale={{ emptyText: <Empty>Aramayla eşleşen kullanıcı yok.</Empty> }}
         columns={[
           {
             title: 'Kullanıcı',
             render: (_, u) => (
-              <>
-                <span className="cell-main">{fullName(u)}{isMe(u) && ' (siz)'}</span>
-                <span className="cell-sub wrap">{[u.username, u.email].filter(Boolean).join(', ')}</span>
-              </>
+              <span className="device-name">
+                <Avatar name={fullName(u)} size={38} />
+                <span>
+                  <span className="cell-main">{fullName(u)}{isMe(u) && ' (siz)'}</span>
+                  <span className="cell-sub wrap">{[u.username, u.email].filter(Boolean).join(', ')}</span>
+                </span>
+              </span>
             ),
           },
-          { title: 'Yetki', render: (_, u) => roleLabel(u.roles[0]) },
+          { title: 'Yetki', render: (_, u) => <Tag className={`role role-${u.roles[0]}`}>{roleLabel(u.roles[0])}</Tag> },
           {
             title: 'Durum',
             render: (_, u) => (
@@ -147,47 +181,39 @@ export const UsersPage: React.FC<{ me: User }> = ({ me }) => {
               canManage(u) && (
                 <span className="row-actions row-actions-end row-actions-line">
                   <Button onClick={() => open(u)}>Düzenle</Button>
-                  {!isMe(u) && u.isActive && (
-                    <Popconfirm
-                      title={`${fullName(u)} için geçici şifre verilsin mi?`}
-                      description="Mevcut şifresi geçersiz olur, açık oturumları kapanır."
-                      okText="Şifre ver"
-                      cancelText="Vazgeç"
-                      onConfirm={() => resetPassword(u)}
+                  {!isMe(u) && (
+                    <Dropdown
+                      trigger={['click']}
+                      menu={{
+                        items: u.isActive
+                          ? [
+                              { key: 'password', label: 'Geçici şifre ver', onClick: () => confirmReset(u) },
+                              { key: 'close', label: 'Hesabı kapat', danger: true, onClick: () => confirmClose(u) },
+                            ]
+                          : [{ key: 'open', label: 'Hesabı yeniden aç', onClick: () => setActive(u, true) }],
+                      }}
                     >
-                      <Button>Şifre ver</Button>
-                    </Popconfirm>
+                      <Button type="text" aria-label={`${fullName(u)} işlemleri`} icon={<MoreOutlined />} />
+                    </Dropdown>
                   )}
-                  {!isMe(u) &&
-                    (u.isActive ? (
-                      <Popconfirm
-                        title={`${fullName(u)} hesabı kapatılsın mı?`}
-                        description="Panele giremez. İstediğinizde yeniden açabilirsiniz."
-                        okText="Kapat"
-                        cancelText="Vazgeç"
-                        onConfirm={() => setActive(u, false)}
-                      >
-                        <Button>Kapat</Button>
-                      </Popconfirm>
-                    ) : (
-                      <Button onClick={() => setActive(u, true)}>Yeniden aç</Button>
-                    ))}
                 </span>
               ),
           },
         ]}
-      />
+      />}
 
-      <Modal
-        style={{ top: 32 }}
+      <SidePanel
+        width={520}
         title={editing === 'new' ? 'Kullanıcı ekle' : 'Kullanıcıyı düzenle'}
         open={editing !== null}
-        okText={editing === 'new' ? 'Ekle' : 'Kaydet'}
-        cancelText="Vazgeç"
-        confirmLoading={saving}
-        destroyOnHidden
-        onCancel={() => setEditing(null)}
-        onOk={form.submit}
+        dirty={() => form.isFieldsTouched()}
+        onClose={() => setEditing(null)}
+        footer={
+          <div className="panel-footer">
+            <Button onClick={() => setEditing(null)}>Vazgeç</Button>
+            <Button type="primary" loading={saving} onClick={form.submit}>{editing === 'new' ? 'Ekle' : 'Kaydet'}</Button>
+          </div>
+        }
       >
         <Form
           form={form}
@@ -242,7 +268,7 @@ export const UsersPage: React.FC<{ me: User }> = ({ me }) => {
           {error && <Alert type="error" title={error} />}
           <button type="submit" hidden />
         </Form>
-      </Modal>
+      </SidePanel>
 
       <Modal
         title="Giriş bilgilerini iletin"

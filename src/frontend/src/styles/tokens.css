@@ -1,0 +1,163 @@
+@import 'antd/dist/reset.css';
+
+:root {
+  --ink: #142033;
+  --muted: #52647a;
+  --line: #dfe6ef;
+  --surface: #ffffff;
+  --surface-2: #f8fafc;
+  --ground: #f4f7fb;
+  --hover: #eef4fb;
+  --accent: #1b4f8f;
+  --action: #2563eb;
+  --navy: #0f2747;
+  --navy-line: #223f66;
+  --ok: #15803d;
+  --wait: #b45309;
+  --bad: #c62828;
+  --info: #0369a1;
+  --ok-soft: #e8f6ed;
+  --wait-soft: #fff3e0;
+  --bad-soft: #fdecec;
+  --info-soft: #e6f3fb;
+  --accent-soft: #e8f0fb;
+  /* Grafik parçaları; metin rengi olarak kullanılmaz */
+  --ok-mark: #15803d;
+  --wait-mark: #d97706;
+  --bad-mark: #c62828;
+  --idle-mark: #7f8fa5;
+  --track: #e3eaf3;
+  --shadow: 0 1px 2px rgb(15 39 71 / 0.05), 0 4px 16px rgb(15 39 71 / 0.05);
+  --shadow-up: 0 2px 4px rgb(15 39 71 / 0.06), 0 10px 28px rgb(15 39 71 / 0.1);
+  --radius: 14px;
+  --radius-s: 9px;
+  --mono: 'Cascadia Mono', Consolas, ui-monospace, 'SF Mono', Menlo, monospace;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --ink: #f1f5f9;
+  --muted: #a7b6cc;
+  --line: #2a3a51;
+  --surface: #131e30;
+  --surface-2: #17243a;
+  --ground: #0b1220;
+  --hover: #1a2940;
+  --accent: #78b5ff;
+  --action: #60a5fa;
+  --navy: #0d1a2f;
+  --navy-line: #21334f;
+  --ok: #4ade80;
+  --wait: #fbbf24;
+  --bad: #f87171;
+  --info: #38bdf8;
+  --ok-soft: #122b22;
+  --wait-soft: #2e2615;
+  --bad-soft: #321d25;
+  --info-soft: #10283c;
+  --accent-soft: #1a3050;
+  --ok-mark: #22a55a;
+  --wait-mark: #d9920f;
+  --bad-mark: #e25555;
+  --idle-mark: #6f829d;
+  --track: #24344b;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-up: 0 10px 28px rgb(0 0 0 / 0.4);
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--ground);
+  color: var(--ink);
+  font: 14px/1.5 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+a:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+h1,
+h2,
+h3 {
+  color: var(--ink);
+  font-weight: 600;
+  text-wrap: balance;
+}
+
+:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+
+button {
+  color: inherit;
+  font: inherit;
+}
+
+kbd {
+  display: inline-block;
+  min-width: 22px;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font: 12px/1.5 inherit;
+  text-align: center;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.mono,
+code {
+  font-family: var(--mono);
+  font-size: 0.93em;
+  overflow-wrap: anywhere;
+}
+
+.wrap {
+  overflow-wrap: anywhere;
+}
+
+.ok-text { color: var(--ok); }
+.bad-text { color: var(--bad) !important; }
+.busy-text { color: var(--info); }
+.star { color: var(--wait-mark); }
+
+/* Kişisel ayar veya sistem ayarı hareketi azaltıyorsa hiçbir şey dönmez, kaymaz */
+[data-motion='reduced'] *,
+[data-motion='reduced'] *::before,
+[data-motion='reduced'] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+
+@keyframes enter { from { opacity: 0; transform: translateY(8px); } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes pop { 0% { transform: scale(0.6); } 60% { transform: scale(1.18); } }
+@keyframes flash { from { background-color: var(--accent-soft); } }
+@keyframes turn { to { transform: rotate(360deg); } }
+@keyframes ring { 20% { transform: rotate(14deg); } 40% { transform: rotate(-11deg); } 60% { transform: rotate(7deg); } 80% { transform: rotate(-4deg); } }
+@keyframes blink { 50% { opacity: 0.35; } }
+@keyframes packet { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+@keyframes flow { to { stroke-dashoffset: -24; } }
+@keyframes drop { 0% { transform: translateY(-5px); opacity: 0; } 40% { opacity: 1; } 100% { transform: translateY(5px); opacity: 0; } }
+@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes stripe { from { transform: translateX(-100%); } to { transform: translateX(300%); } }

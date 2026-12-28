@@ -1,93 +1,52 @@
-import React, { useState } from 'react';
-import { AutoComplete, Button, Form, Input, Modal, Popconfirm, Progress, Select, Table, Upload, message } from 'antd';
-import { Empty, Page } from '../components/Page';
+import React, { useMemo, useState } from 'react';
+import { Button, Dropdown, Form, Input, Modal, Popconfirm, Select, Table, Tag, message } from 'antd';
+import { MoreOutlined, SearchOutlined, SendOutlined, UploadOutlined } from '@ant-design/icons';
+import { Empty, Loading, Page } from '../components/Page';
+import { UploadPanel } from '../components/UploadPanel';
+import { SidePanel } from '../components/ui/SidePanel';
+import { CopyText, SoftwareIcon } from '../components/ui/bits';
+import { useData } from '../hooks/useData';
+import { setRouteParams, useRoute } from '../hooks/useHash';
 import { usePermissions } from '../hooks/usePermissions';
-import { useResource } from '../hooks/useResource';
-import { formatDateTime, formatSize, matches } from '../lib/format';
+import { useRecentChanges } from '../hooks/useRecentChanges';
+import { byName, formatDateTime, formatSize, matches, parseUtc } from '../lib/format';
+import { usePreferences } from '../lib/preferences';
 import api, { errorText } from '../services/api';
-import type { Package, Software, SoftwareVersion } from '../services/types';
+import type { Package } from '../services/types';
 
-const defaultArgs = (fileName: string) => (fileName.toLowerCase().endsWith('.exe') ? '/S' : '/qn /norestart');
-
-const sameText = (a: string, b: string) => a.trim().toLocaleLowerCase('tr') === b.trim().toLocaleLowerCase('tr');
-
-interface FormValues {
-  softwareName: string;
-  version: string;
-  softwareVersionId: string;
-  silentArgs: string;
-}
+const typeOf = (p: Package) => /\.(\w+)$/.exec(p.fileName)?.[1].toUpperCase() ?? '—';
 
 export const PackagesPage: React.FC = () => {
-  const packages = useResource<Package[]>('/Packages');
+  const { packages, software } = useData();
+  const { data, failed, updatedAt, reload } = packages;
   const { canOperate } = usePermissions();
-  const software = useResource<Software[]>('/Software');
-  const [editing, setEditing] = useState<Package | 'new' | null>(null);
-  const [file, setFile] = useState<File | null>(null);
-  const [progress, setProgress] = useState<number | null>(null);
+  const { density } = usePreferences();
+  const { params } = useRoute();
+  const search = params.get('ara') ?? '';
+  const [editing, setEditing] = useState<Package | null>(null);
   const [saving, setSaving] = useState(false);
   const [form] = Form.useForm();
-  const typedName: string = Form.useWatch('softwareName', form) ?? '';
-  const typedSoftware = (software.data ?? []).find((s) => sameText(s.name, typedName));
+  const changes = useRecentChanges(data, (p) => p.id, (p) => `${p.softwareVersionId}${p.silentInstallArgs}`);
 
-  const versionOptions = (software.data ?? [])
-    .filter((s) => s.versions.length > 0)
-    .map((s) => ({
-      label: s.name,
-      options: s.versions.map((v) => ({ value: v.id, label: `${s.name} ${v.version}` })),
-    }));
+  const all = useMemo(
+    () => [...(data ?? [])].sort((a, b) => parseUtc(b.createdAt).getTime() - parseUtc(a.createdAt).getTime()),
+    [data],
+  );
+  const visible = all.filter((p) => matches(p.fileName, search) || matches(p.softwareName, search));
+  const opened = all.find((p) => p.id === params.get('ac'));
+  const uploading = canOperate && params.has('yeni');
+  const upload = () => setRouteParams({ yeni: '1', yazilim: null, ac: null });
+  const close = () => setRouteParams({ ac: null });
 
-  const open = (target: Package | 'new') => {
-    void software.reload();
-    setFile(null);
-    setProgress(null);
-    form.setFieldsValue(
-      target === 'new'
-        ? { softwareName: '', version: '', silentArgs: '' }
-        : { softwareVersionId: target.softwareVersionId, silentArgs: target.silentInstallArgs },
-    );
-    setEditing(target);
-  };
-
-  /** Yazılım veya sürüm kayıtlı değilse ekler; sürümün kimliğini döner. */
-  const ensureVersion = async (name: string, version: string): Promise<string> => {
-    const { data: list } = await api.get<Software[]>('/Software');
-    const existing = list.find((s) => sameText(s.name, name));
-    const known = existing?.versions.find((v) => sameText(v.version, version));
-    if (known) return known.id;
-    const softwareId = existing?.id ?? (await api.post<Software>('/Software', { name: name.trim() })).data.id;
-    const added = await api.post<SoftwareVersion>(`/Software/${softwareId}/versions`, { version: version.trim() });
-    return added.data.id;
-  };
-
-  const save = async (values: FormValues) => {
-    if (editing === 'new' && !file) {
-      message.error('Bir paket dosyası seçin.');
-      return;
-    }
+  const save = async (values: { softwareVersionId: string; silentArgs: string }) => {
     setSaving(true);
     try {
-      if (editing === 'new') {
-        const body = new FormData();
-        body.append('file', file!);
-        body.append('softwareVersionId', await ensureVersion(values.softwareName, values.version));
-        body.append('silentArgs', values.silentArgs);
-        await api.post('/Packages/upload', body, {
-          onUploadProgress: (e) => setProgress(Math.round((e.progress ?? 0) * 100)),
-        });
-        message.success('Paket yüklendi.');
-      } else {
-        await api.put(`/Packages/${(editing as Package).id}`, {
-          softwareVersionId: values.softwareVersionId,
-          silentArgs: values.silentArgs,
-        });
-        message.success('Paket güncellendi.');
-      }
+      await api.put(`/Packages/${editing!.id}`, values);
+      message.success('Paket güncellendi.');
       setEditing(null);
-      await Promise.all([packages.reload(), software.reload()]);
+      await reload();
     } catch (err) {
       message.error(errorText(err, 'Paket kaydedilemedi.'));
-      setProgress(null);
     } finally {
       setSaving(false);
     }
@@ -97,7 +56,8 @@ export const PackagesPage: React.FC = () => {
     try {
       await api.delete(`/Packages/${pkg.id}`);
       message.success('Paket silindi.');
-      await packages.reload();
+      close();
+      await reload();
     } catch (err) {
       message.error(errorText(err, 'Paket silinemedi.'));
     }
@@ -107,120 +67,182 @@ export const PackagesPage: React.FC = () => {
     <Page
       title="Paketler"
       description="Bilgisayarlara kurulacak programların kurulum dosyaları"
-      failed={packages.failed}
-      actions={canOperate && <Button type="primary" onClick={() => open('new')}>Paket yükle</Button>}
+      failed={failed}
+      updatedAt={updatedAt}
+      onRetry={reload}
+      actions={canOperate && <Button type="primary" icon={<UploadOutlined />} onClick={upload}>Paket yükle</Button>}
     >
-      <Table<Package>
-        size="middle"
-        rowKey="id"
-        loading={!packages.data && !packages.failed}
-        dataSource={packages.data ?? []}
-        pagination={{ pageSize: 20, hideOnSinglePage: true }}
-        locale={{ emptyText: <Empty action={canOperate && <Button onClick={() => open('new')}>Paket yükle</Button>}>Henüz paket yüklenmedi.</Empty> }}
-        columns={[
-          {
-            title: 'Dosya',
-            render: (_, p) => (
-              <>
-                <span className="cell-main">{p.fileName}</span>
-                <span className="cell-sub" title={`SHA-256: ${p.sha256Hash}`}>
-                  {p.fileSizeBytes ? formatSize(p.fileSizeBytes) : 'Dosyası yok'}
-                </span>
-              </>
-            ),
-          },
-          { title: 'Yazılım', render: (_, p) => `${p.softwareName} ${p.version}` },
-          { title: 'Kurulum parametreleri', render: (_, p) => <code>{p.silentInstallArgs || '—'}</code> },
-          { title: 'Yüklendi', width: 170, render: (_, p) => formatDateTime(p.createdAt) },
-          {
-            width: 230,
-            align: 'right',
-            render: (_, p) => canOperate && (
-              <span className="row-actions row-actions-end">
-                {p.fileSizeBytes > 0 && <Button href={`#dagitimlar?paket=${p.id}`} title="Bilgisayarlara kur">Kur</Button>}
-                <Button onClick={() => open(p)}>Düzenle</Button>
-                <Popconfirm title={`${p.fileName} silinsin mi?`} okText="Sil" cancelText="Vazgeç" onConfirm={() => remove(p)}>
-                  <Button>Sil</Button>
-                </Popconfirm>
-              </span>
-            ),
-          },
-        ]}
+      {all.length > 0 && (
+        <div className="toolbar">
+          <Input
+            allowClear
+            className="toolbar-search"
+            prefix={<SearchOutlined />}
+            placeholder="Dosya veya program ara"
+            aria-label="Paket ara"
+            value={search}
+            onChange={(e) => setRouteParams({ ara: e.target.value || null })}
+          />
+        </div>
+      )}
+
+      {!data && !failed && <Loading />}
+      {data && visible.length === 0 && (
+        <div className="card">
+          {all.length === 0 ? (
+            <Empty art="packages" action={canOperate && <Button type="primary" onClick={upload}>Paket yükle</Button>}>Henüz paket yüklenmedi.</Empty>
+          ) : (
+            <Empty>Aramayla eşleşen paket yok.</Empty>
+          )}
+        </div>
+      )}
+      {visible.length > 0 && (
+        <Table<Package>
+          className="card-table"
+          scroll={{ x: 820 }}
+          size={density === 'compact' ? 'small' : 'middle'}
+          rowKey="id"
+          sticky
+          dataSource={visible}
+          rowClassName={(p) => (changes.has(p.id) ? `row-${changes.get(p.id)}` : '')}
+          pagination={{ pageSize: 25, hideOnSinglePage: true, showSizeChanger: false }}
+          columns={[
+            {
+              title: 'Paket',
+              sorter: (a, b) => byName(a.softwareName, b.softwareName),
+              render: (_, p) => (
+                <button type="button" className="link-button device-name" onClick={() => setRouteParams({ ac: p.id }, true)}>
+                  <SoftwareIcon name={p.softwareName} size={34} />
+                  <span>
+                    {p.softwareName} {p.version}
+                    <span className="cell-sub">{p.fileName}</span>
+                  </span>
+                </button>
+              ),
+            },
+            { title: 'Tür', width: 90, render: (_, p) => <Tag>{typeOf(p)}</Tag> },
+            {
+              title: 'Boyut',
+              width: 120,
+              sorter: (a, b) => a.fileSizeBytes - b.fileSizeBytes,
+              render: (_, p) => (p.fileSizeBytes ? <span className="num">{formatSize(p.fileSizeBytes)}</span> : <span className="bad-text">Dosyası yok</span>),
+            },
+            { title: 'Yüklendi', width: 180, render: (_, p) => formatDateTime(p.createdAt) },
+            {
+              width: 140,
+              align: 'right',
+              render: (_, p) =>
+                canOperate && (
+                  <span className="row-actions row-actions-end row-actions-line">
+                    {p.fileSizeBytes > 0 && <Button icon={<SendOutlined />} href={`#dagitimlar?paket=${p.id}`}>Kur</Button>}
+                    <Dropdown
+                      trigger={['click']}
+                      menu={{
+                        items: [
+                          { key: 'open', label: 'Ayrıntılar', onClick: () => setRouteParams({ ac: p.id }, true) },
+                          { key: 'edit', label: 'Düzenle', onClick: () => setEditing(p) },
+                        ],
+                      }}
+                    >
+                      <Button type="text" aria-label={`${p.fileName} işlemleri`} icon={<MoreOutlined />} />
+                    </Dropdown>
+                  </span>
+                ),
+            },
+          ]}
+        />
+      )}
+
+      <SidePanel
+        open={!!opened}
+        onClose={close}
+        title={opened && `${opened.softwareName} ${opened.version}`}
+        width={520}
+        footer={
+          opened &&
+          canOperate && (
+            <div className="panel-footer">
+              <Popconfirm
+                title={`${opened.fileName} silinsin mi?`}
+                description="Kurulum dosyası sunucudan kaldırılır."
+                okText="Sil"
+                okButtonProps={{ danger: true }}
+                cancelText="Vazgeç"
+                onConfirm={() => remove(opened)}
+              >
+                <Button danger>Sil</Button>
+              </Popconfirm>
+              <Button onClick={() => setEditing(opened)}>Düzenle</Button>
+              {opened.fileSizeBytes > 0 && <Button type="primary" icon={<SendOutlined />} href={`#dagitimlar?paket=${opened.id}`}>Bilgisayarlara kur</Button>}
+            </div>
+          )
+        }
+      >
+        {opened && (
+          <dl className="facts">
+            <dt>Dosya</dt>
+            <dd>{opened.fileName}</dd>
+            <dt>Boyut</dt>
+            <dd className="num">{opened.fileSizeBytes ? formatSize(opened.fileSizeBytes) : 'Dosyası yok, yeniden yükleyin'}</dd>
+            <dt>Yazılım</dt>
+            <dd>{opened.softwareId ? <a href={`#yazilimlar?ac=${opened.softwareId}`}>{opened.softwareName}</a> : opened.softwareName}</dd>
+            <dt>Sürüm</dt>
+            <dd className="mono">{opened.version}</dd>
+            <dt>Kurulum parametreleri</dt>
+            <dd><CopyText value={opened.silentInstallArgs} /></dd>
+            <dt>Yüklendi</dt>
+            <dd>{formatDateTime(opened.createdAt)}</dd>
+            <dt>SHA-256</dt>
+            <dd><CopyText value={opened.sha256Hash} /></dd>
+          </dl>
+        )}
+      </SidePanel>
+
+      <UploadPanel
+        key={params.get('yazilim') ?? ''}
+        open={uploading}
+        softwareName={software.data?.find((s) => s.id === params.get('yazilim'))?.name}
+        onClose={() => setRouteParams({ yeni: null, yazilim: null })}
       />
 
       <Modal
-        title={editing === 'new' ? 'Paket yükle' : 'Paketi düzenle'}
-        open={editing !== null}
-        okText={editing === 'new' ? 'Yükle' : 'Kaydet'}
+        title="Paketi düzenle"
+        open={!!editing}
+        okText="Kaydet"
         cancelText="Vazgeç"
         confirmLoading={saving}
-        closable={!saving}
-        cancelButtonProps={{ disabled: saving }}
-        mask={{ closable: false }}
-        forceRender
+        destroyOnHidden
         onCancel={() => setEditing(null)}
         onOk={form.submit}
       >
-        <Form form={form} layout="vertical" requiredMark={false} onFinish={save}>
-          {editing === 'new' && (
-            <Form.Item label="Dosya" extra=".msi, .exe veya .zip">
-              <Upload
-                accept=".msi,.exe,.zip"
-                maxCount={1}
-                fileList={file ? [{ uid: '1', name: file.name }] : []}
-                onRemove={() => setFile(null)}
-                beforeUpload={(selected) => {
-                  setFile(selected);
-                  form.setFieldValue('silentArgs', defaultArgs(selected.name));
-                  return false;
-                }}
-              >
-                <Button>Dosya seç</Button>
-              </Upload>
-            </Form.Item>
-          )}
-          {editing === 'new' ? (
-            <div className="form-row">
-              <Form.Item
-                name="softwareName"
-                label="Program adı"
-                extra={typedName.trim() && software.data && !typedSoftware ? 'Yeni program olarak eklenecek.' : undefined}
-                rules={[{ required: true, whitespace: true, message: 'Programın adını girin.' }]}
-              >
-                <AutoComplete
-                  options={(software.data ?? []).map((s) => ({ value: s.name }))}
-                  showSearch={{ filterOption: (input, option) => matches(option?.value, input) }}
-                  placeholder="7-Zip"
-                />
-              </Form.Item>
-              <Form.Item
-                name="version"
-                label="Sürüm"
-                rules={[{ required: true, whitespace: true, message: 'Sürümü girin.' }]}
-              >
-                <AutoComplete options={(typedSoftware?.versions ?? []).map((v) => ({ value: v.version }))} placeholder="26.03" />
-              </Form.Item>
-            </div>
-          ) : (
-            <Form.Item
-              name="softwareVersionId"
-              label="Yazılım ve sürüm"
-              rules={[{ required: true, message: 'Paketin ait olduğu sürümü seçin.' }]}
-            >
-              <Select showSearch={{ optionFilterProp: 'label' }} options={versionOptions} placeholder="Seçin" />
-            </Form.Item>
-          )}
-          <Form.Item
-            name="silentArgs"
-            label="Sessiz kurulum parametreleri"
-            extra="Dosyayı seçince kendiliğinden dolar. .exe dosyalarında programa göre değişebilir: /S, /silent, /quiet"
-            rules={[{ required: true, message: 'Parametre olmadan kurulum bilgisayarda onay bekleyip takılabilir.' }]}
+        {editing && (
+          <Form
+            form={form}
+            layout="vertical"
+            requiredMark={false}
+            preserve={false}
+            initialValues={{ softwareVersionId: editing.softwareVersionId, silentArgs: editing.silentInstallArgs }}
+            onFinish={save}
           >
-            <Input />
-          </Form.Item>
-          <button type="submit" hidden />
-        </Form>
-        {progress !== null && <Progress percent={progress} size="small" />}
+            <Form.Item name="softwareVersionId" label="Yazılım ve sürüm" rules={[{ required: true, message: 'Paketin ait olduğu sürümü seçin.' }]}>
+              <Select
+                showSearch={{ optionFilterProp: 'label' }}
+                placeholder="Seçin"
+                options={(software.data ?? [])
+                  .filter((s) => s.versions.length > 0)
+                  .map((s) => ({ label: s.name, options: s.versions.map((v) => ({ value: v.id, label: `${s.name} ${v.version}` })) }))}
+              />
+            </Form.Item>
+            <Form.Item
+              name="silentArgs"
+              label="Sessiz kurulum parametreleri"
+              rules={[{ required: true, message: 'Parametre olmadan kurulum bilgisayarda onay bekleyip takılabilir.' }]}
+            >
+              <Input className="mono" />
+            </Form.Item>
+            <button type="submit" hidden />
+          </Form>
+        )}
       </Modal>
     </Page>
   );
