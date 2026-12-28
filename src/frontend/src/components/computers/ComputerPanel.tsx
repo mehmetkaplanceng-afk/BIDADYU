@@ -1,6 +1,6 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Button, Popconfirm, Tabs, Tooltip } from 'antd';
-import { DeleteOutlined, DownOutlined, SendOutlined, StarFilled, StarOutlined, UpOutlined } from '@ant-design/icons';
+import { DeleteOutlined, DownOutlined, EyeOutlined, SendOutlined, StarFilled, StarOutlined, UpOutlined } from '@ant-design/icons';
 import { useData } from '../../hooks/useData';
 import { usePermissions } from '../../hooks/usePermissions';
 import { activityOf, latestTargets } from '../../lib/deployments';
@@ -17,6 +17,7 @@ import { SidePanel } from '../ui/SidePanel';
 import { CopyText } from '../ui/bits';
 import { ComputerArt } from '../visuals/ComputerArt';
 import { deployTo } from './deployTo';
+import { ScreenViewer } from './ScreenViewer';
 
 const Facts: React.FC<{ computer: Computer }> = ({ computer: c }) => (
   <dl className="facts">
@@ -100,6 +101,7 @@ export const ComputerPanel: React.FC<Props> = ({ computer, siblings, onOpen, onC
   const { computers, deployments } = useData();
   const { canOperate } = usePermissions();
   const { favorites } = usePreferences();
+  const [viewing, setViewing] = useState(false);
   const index = siblings.findIndex((c) => c.id === computer?.id);
   const latest = computer && latestTargets(deployments.data ?? []).get(computer.id);
   const favorite = !!computer && favorites.includes(computer.id);
@@ -158,6 +160,9 @@ export const ComputerPanel: React.FC<Props> = ({ computer, siblings, onOpen, onC
     >
       {computer && (
         <>
+          {canOperate && (
+            <ScreenViewer computerId={computer.id} hostname={computer.hostname} open={viewing} onClose={() => setViewing(false)} />
+          )}
           <div className="device-hero">
             <ComputerArt state={activityOf(computer, latest)} size={150} />
             <div>
@@ -169,6 +174,9 @@ export const ComputerPanel: React.FC<Props> = ({ computer, siblings, onOpen, onC
                 <span className="cell-sub">
                   Son işlem: {latest.job.softwareName} {latest.job.version}
                 </span>
+              )}
+              {canOperate && computer.isApproved && computer.status === 'Online' && (
+                <Button className="watch-button" icon={<EyeOutlined />} onClick={() => setViewing(true)}>Ekranı izle</Button>
               )}
             </div>
           </div>

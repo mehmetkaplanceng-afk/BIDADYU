@@ -9,6 +9,7 @@ var builder = Host.CreateApplicationBuilder(args);
 builder.Services.Configure<AppSettings>(builder.Configuration.GetSection("AppSettings"));
 builder.Services.AddHttpClient();
 builder.Services.AddHostedService<Worker>();
+builder.Services.AddHostedService<ScreenShare>();
 
 var host = builder.Build();
 

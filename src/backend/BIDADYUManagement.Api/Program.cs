@@ -88,6 +88,8 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
 // 4. Giriş güvenliği. CORS bilerek kapalı: panel API'ye aynı adres üzerinden erişir.
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<LoginThrottle>();
+builder.Services.AddSingleton<ScreenSessions>();
+builder.Services.AddHostedService(services => services.GetRequiredService<ScreenSessions>());
 builder.Services.AddScoped<BIDADYUManagement.Infrastructure.Services.SettingsStore>();
 builder.Services.AddScoped<BIDADYUManagement.Infrastructure.Services.EmailSender>();
 builder.Services.AddHttpClient<RecaptchaVerifier>(client => client.Timeout = TimeSpan.FromSeconds(10));
@@ -113,7 +115,11 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-app.UseSerilogRequestLogging();
+// Ekran izleme saniyede birkaç istek yapar; hatasız olanları günlüğü doldurmasın
+app.UseSerilogRequestLogging(options => options.GetLevel = (context, _, error) =>
+    error != null || context.Response.StatusCode >= 500 ? Serilog.Events.LogEventLevel.Error
+    : context.Request.Path.StartsWithSegments("/api/Screen") || context.Request.Path.StartsWithSegments("/api/Agent/screen") ? Serilog.Events.LogEventLevel.Debug
+    : Serilog.Events.LogEventLevel.Information);
 
 app.UseRateLimiter();
 app.UseAuthentication();

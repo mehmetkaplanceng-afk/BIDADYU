@@ -1178,3 +1178,31 @@ a.cell-main:hover {
 
 /* Uzun program adı karttan taşmasın */
 .device > .status { max-width: 100%; white-space: normal; text-align: center; }
+
+/* Ekran izleme */
+.screen-view { display: grid; gap: 14px; }
+.screen-view header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.screen-view header strong { font-size: 17px; overflow-wrap: anywhere; }
+.screen-actions { display: flex; gap: 8px; margin-left: auto; }
+.screen-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: min(76vh, 860px);
+  border-radius: var(--radius-s);
+  background: #0b1220;
+  color: #e6edf7;
+  overflow: hidden;
+}
+.screen-stage canvas { max-width: 100%; max-height: 100%; min-width: 0; min-height: 0; }
+.screen-stage canvas[hidden] { display: none; }
+.screen-message { display: grid; justify-items: center; gap: 16px; max-width: 420px; padding: 24px; text-align: center; }
+.screen-message p { margin: 0; }
+.screen-note { position: absolute; inset: auto 0 0; margin: 0; padding: 12px 16px; background: rgb(11 18 32 / 0.92); text-align: center; }
+@media (max-width: 767px) {
+  .screen-stage { height: 60vh; }
+  .screen-actions { width: 100%; margin: 0; }
+  .screen-actions .ant-btn { flex: 1; }
+}
+
+.watch-button { margin-top: 10px; }

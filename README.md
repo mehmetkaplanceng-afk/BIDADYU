@@ -45,6 +45,8 @@ Veritabanı ve yüklenen paketler Docker volume'lerinde tutulur, konteyner yenil
 - **Şifre sıfırlama:** SMTP bilgilerini ve panelin adresini girin. Kullanıcı, "E-posta adresi" bağlantısından kendi adresini eklemiş olmalıdır. Bağlantı 30 dakika geçerlidir ve bir kez kullanılır.
 - **reCAPTCHA:** [Google reCAPTCHA](https://www.google.com/recaptcha/admin/create) sayfasında **v2, "Ben robot değilim"** türünde anahtar oluşturun ve panelin alan adını ekleyin. Sunucunun ve kullanıcıların internete erişmesi gerekir. Panele girilemez hale gelirse `.env` dosyasında `RECAPTCHA_DISABLED=true` yapıp `docker compose up -d` çalıştırın.
 
+**Ekran izleme:** Bilgisayar ayrıntısındaki "Ekranı izle" düğmesi, agent 1.3.0 ve üstünde çalışır. Kullanıcı izin vermeden görüntü alınmaz; görüntü kaydedilmez, istek ve bitiş `AuditLogs` tablosuna yazılır. Görüntü agent ile sunucu arasında HTTP üzerinden, şifresiz gider.
+
 Bir hesap 5 hatalı denemeden sonra 15 dakika kilitlenir. Giriş, şifre ve e-posta işlemleri veritabanındaki `AuditLogs` tablosuna yazılır.
 
 ## Geliştirme
