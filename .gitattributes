@@ -1,0 +1,2 @@
+# Kapsayıcıda çalışan betikler Windows satır sonuyla açılmaz
+*.sh text eol=lf

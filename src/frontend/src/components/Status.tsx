@@ -7,7 +7,9 @@ import {
   MinusCircleFilled,
   SyncOutlined,
 } from '@ant-design/icons';
-import type { DeploymentTarget } from '../services/types';
+import { assetStatusOf } from '../lib/inventory';
+import { PRIORITIES } from '../lib/tickets';
+import type { DeploymentTarget, Ticket } from '../services/types';
 
 export type Tone = 'ok' | 'wait' | 'bad' | 'busy' | 'idle';
 
@@ -43,6 +45,17 @@ const TICKET: Record<string, [Tone, string]> = {
 
 export const TicketStatus: React.FC<{ status: string }> = ({ status }) => {
   const [tone, label] = TICKET[status] ?? ['idle', status];
+  return <Status tone={tone}>{label}</Status>;
+};
+
+/** Normal öncelik yazılmaz; liste kalabalıklaşmasın */
+export const PriorityTag: React.FC<{ ticket: Ticket }> = ({ ticket }) =>
+  ticket.priority === 'Normal' ? null : (
+    <span className={`priority priority-${ticket.priority}`}>{PRIORITIES.find((p) => p.value === ticket.priority)?.label}</span>
+  );
+
+export const AssetStatus: React.FC<{ status: string }> = ({ status }) => {
+  const { tone, label } = assetStatusOf(status);
   return <Status tone={tone}>{label}</Status>;
 };
 

@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { isRecent, jobSummary } from '../lib/deployments';
 import { parseUtc, plainText } from '../lib/format';
+import { isLow, licenseProblem } from '../lib/inventory';
 import type { Tone } from '../components/Status';
 import { useData } from './useData';
 import { useAuthConfig } from './useAuthConfig';
@@ -31,7 +32,7 @@ const readSeen = (): string[] => {
  * sunucudaki okundu adresi talebi "ilgileniliyor" yapıyor, bakmak bunu tetiklememeli.
  */
 export const useNotes = () => {
-  const { tickets, computers, deployments } = useData();
+  const { tickets, computers, deployments, stock, licenses } = useData();
   const { isSuperAdmin } = usePermissions();
   const config = useAuthConfig();
   const [seen, setSeen] = useState(readSeen);
@@ -50,6 +51,16 @@ export const useNotes = () => {
         id: `c:${c.id}`, tone: 'wait', title: `${c.hostname} onay bekliyor`,
         text: c.ipAddress ?? 'Yeni bilgisayar', at: null, href: `#bilgisayarlar?ac=${c.id}`,
       });
+    }
+    for (const s of (stock.data ?? []).filter(isLow)) {
+      list.push({
+        id: `m:${s.id}:${s.quantity === 0}`, tone: s.quantity ? 'wait' : 'bad', title: s.quantity ? `${s.name} azaldı` : `${s.name} bitti`,
+        text: `Stokta ${s.quantity} ${s.unit}, alt sınır ${s.minQuantity}`, at: null, href: `#stok?ac=${s.id}`,
+      });
+    }
+    for (const l of licenses.data ?? []) {
+      const problem = licenseProblem(l);
+      if (problem) list.push({ id: `l:${l.id}:${l.expiresOn}:${l.seats}`, tone: 'wait', title: `${l.name} lisansı`, text: problem, at: null, href: `#lisanslar?ac=${l.id}` });
     }
     const events: Note[] = [];
     for (const t of tickets.all ?? []) {
@@ -73,7 +84,7 @@ export const useNotes = () => {
       });
     }
     return [...list, ...events.sort((a, b) => b.at! - a.at!)];
-  }, [tickets.all, computers.data, deployments.data, isSuperAdmin, config]);
+  }, [tickets.all, computers.data, deployments.data, stock.data, licenses.data, isSuperAdmin, config]);
 
   const unread = useMemo(() => new Set(notes.filter((n) => !seen.includes(n.id)).map((n) => n.id)), [notes, seen]);
 

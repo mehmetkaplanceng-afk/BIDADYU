@@ -80,6 +80,9 @@ public static class Roles
     public const string SystemAdmin = "SystemAdmin";
     public const string ITOperator = "ITOperator";
     public const string Viewer = "Viewer";
+    /// <summary>Kayıtları değiştirebilen yetkiler</summary>
+    public const string Operators = SuperAdmin + "," + SystemAdmin + "," + ITOperator;
+    public const string Admins = SuperAdmin + "," + SystemAdmin;
 }
 
 public static class AuditActions

@@ -218,6 +218,31 @@ public class AgentController : ControllerBase
         return Ok();
     }
 
+    /// <summary>Agent'ın okuduğu donanım bilgisi (1.4.0 ve üstü)</summary>
+    [HttpPost("hardware")]
+    [AllowAnonymous]
+    public async Task<IActionResult> ReportHardware([FromHeader(Name = "X-Agent-Token")] string? token, [FromBody] AgentHardwareRequest request)
+    {
+        if (string.IsNullOrEmpty(token)) return Unauthorized();
+        var tokenHash = HashToken(token);
+        var agent = await _context.Agents.Include(a => a.Computer)
+            .FirstOrDefaultAsync(a => a.ApiTokenHash == tokenHash && a.IsActive && a.RegistrationStatus == AgentRegistrationStatus.Approved);
+        if (agent == null) return Unauthorized();
+
+        static string? Clean(string? value, int max = 200) => string.IsNullOrWhiteSpace(value) ? null : value.Trim()[..Math.Min(value.Trim().Length, max)];
+        var computer = agent.Computer;
+        computer.CpuInfo = Clean(request.Cpu);
+        computer.RamGb = request.RamGb is > 0 and < 100_000 ? request.RamGb : null;
+        computer.DiskInfo = Clean(request.Disks, 500);
+        computer.Manufacturer = Clean(request.Manufacturer);
+        computer.Model = Clean(request.Model);
+        computer.SerialNumber = Clean(request.SerialNumber);
+        computer.Printers = Clean(request.Printers, 2000);
+        if (Clean(request.AgentVersion, 20) is { } version) agent.AgentVersion = version;
+        await _context.SaveChangesAsync();
+        return NoContent();
+    }
+
     [HttpPost("ticket")]
     [AllowAnonymous]
     public async Task<IActionResult> CreateTicket([FromHeader(Name = "X-Agent-Token")] string token, [FromBody] CreateAgentTicketRequest request)
@@ -285,6 +310,8 @@ public class AgentController : ControllerBase
         return Convert.ToBase64String(bytes);
     }
 }
+
+public record AgentHardwareRequest(string? Cpu, int? RamGb, string? Disks, string? Manufacturer, string? Model, string? SerialNumber, string? Printers, string? AgentVersion);
 
 public class CreateAgentTicketRequest
 {

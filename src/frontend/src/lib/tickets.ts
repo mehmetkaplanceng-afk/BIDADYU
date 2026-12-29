@@ -7,6 +7,16 @@ export const TICKET_STATUSES: { value: Ticket['status']; label: string }[] = [
   { value: 'Completed', label: 'Tamamlandı' },
 ];
 
+export const PRIORITIES: { value: Ticket['priority']; label: string }[] = [
+  { value: 'Urgent', label: 'Acil' },
+  { value: 'High', label: 'Yüksek' },
+  { value: 'Normal', label: 'Normal' },
+  { value: 'Low', label: 'Düşük' },
+];
+
+/** Küçük olan önce gelir */
+export const priorityRank = (t: Ticket) => PRIORITIES.findIndex((p) => p.value === t.priority);
+
 /** Agent program taleplerini Info, arızaları Warning türünde kaydeder. */
 export const ticketKind = (t: Ticket) => (t.type === 'Info' ? 'Program talebi' : 'Arıza kaydı');
 

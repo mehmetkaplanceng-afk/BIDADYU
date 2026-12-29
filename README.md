@@ -8,7 +8,10 @@ Adıyaman Üniversitesi Bilgi İşlem Daire Başkanlığı için bilgisayar enva
 
 - **Bilgisayarlar:** Agent kurulu makinelerin durumu, sistem bilgisi ve kurulu yazılımları. Yeni makineler yönetici onayından sonra sisteme katılır.
 - **Dağıtımlar:** `.msi`, `.exe` ve `.zip` paketlerini seçilen bilgisayarlara sessizce kurar veya yalnızca kopyalar.
-- **Destek talepleri:** Kullanıcılar sistem tepsisindeki agent üzerinden arıza kaydı veya program talebi açar.
+- **Destek talepleri:** Kullanıcılar sistem tepsisindeki agent üzerinden arıza kaydı veya program talebi açar; telefonla gelenleri personel kaydeder. Talebe öncelik, sorumlu ve not eklenir.
+- **Envanter:** Yazıcı, monitör, ağ cihazı gibi demirbaşlar; zimmet, yer, garanti ve bakım geçmişi. Excel listesi CSV olarak içe alınabilir.
+- **Sarf malzemeler:** Toner, kablo gibi malzemelerin giriş ve çıkışı, alt sınır uyarısı.
+- **Lisanslar:** Bitiş tarihi ve kaç bilgisayarda kurulu olduğu.
 - **Mobil:** Telefonda talepler, bilgisayarlar ve agent onayı kullanılabilir. HTTPS ile sunulduğunda ana ekrana uygulama olarak kurulur.
 
 ## Bileşenler
@@ -45,9 +48,26 @@ Veritabanı ve yüklenen paketler Docker volume'lerinde tutulur, konteyner yenil
 - **Şifre sıfırlama:** SMTP bilgilerini ve panelin adresini girin. Kullanıcı, "E-posta adresi" bağlantısından kendi adresini eklemiş olmalıdır. Bağlantı 30 dakika geçerlidir ve bir kez kullanılır.
 - **reCAPTCHA:** [Google reCAPTCHA](https://www.google.com/recaptcha/admin/create) sayfasında **v2, "Ben robot değilim"** türünde anahtar oluşturun ve panelin alan adını ekleyin. Sunucunun ve kullanıcıların internete erişmesi gerekir. Panele girilemez hale gelirse `.env` dosyasında `RECAPTCHA_DISABLED=true` yapıp `docker compose up -d` çalıştırın.
 
-**Ekran izleme:** Bilgisayar ayrıntısındaki "Ekranı izle" düğmesi, agent 1.3.0 ve üstünde çalışır. Kullanıcı izin vermeden görüntü alınmaz; görüntü kaydedilmez, istek ve bitiş `AuditLogs` tablosuna yazılır. Görüntü agent ile sunucu arasında HTTP üzerinden, şifresiz gider.
+**Uzaktan destek:** Bilgisayar ayrıntısındaki "Ekranı izle" düğmesi agent 1.3.0 ve üstünde çalışır. Fare, klavye ve bilgisayarın çaldığı ses için agent 1.4.0 ve HTTPS gerekir (aşağıya bakın). Kullanıcıya ekran, kontrol ve ses için ayrı ayrı sorulur; izin verdiklerini ekranın üstündeki kırmızı çubuktan geri alabilir. Mikrofon açılmaz. Görüntü, ses ve basılan tuşlar kaydedilmez; istekler ve kullanıcının yanıtları `AuditLogs` tablosuna yazılır. Yönetici olarak çalışan pencerelere ve Windows izin ekranına tıklanamaz.
 
 Bir hesap 5 hatalı denemeden sonra 15 dakika kilitlenir. Giriş, şifre ve e-posta işlemleri veritabanındaki `AuditLogs` tablosuna yazılır.
+
+## HTTPS
+
+Panel sertifika üretilene kadar yalnızca HTTP ile çalışır. Sunucunun IP adresi veya adıyla kurum içi sertifika üretin:
+
+```bash
+docker compose run --rm --no-deps -v ./certs:/out frontend sertifika 10.0.0.5 bidadyu.adiyaman.edu.tr
+docker compose restart frontend
+```
+
+Panel `https://10.0.0.5:5443` adresinde açılır, `http://...:5173` da çalışmaya devam eder.
+
+- **Yönetici bilgisayarları:** `certs/bidadyu-ca.crt` dosyasını Windows'ta "Güvenilen Kök Sertifika Yetkilileri" deposuna ekleyin. Etki alanında grup ilkesiyle dağıtılabilir.
+- **Agent:** `bidadyu-ca.crt` dosyasını `BIDADYUAgent.exe` yanına koyun, `server_ip.txt` içine `https://10.0.0.5:5443` yazın. Eski agent'lar HTTP ile çalışmayı sürdürür.
+- **Adres değişirse** aynı komutu yeni adresle çalıştırın; kök sertifika aynı kaldığı için dağıttığınız dosyayı değiştirmeniz gerekmez.
+- `certs/ca.key` dosyasını kimseyle paylaşmayın ve yedeğini alın. Bu dosyayı ele geçiren, sunucunun yerine geçebilir.
+- Üniversitenin kendi sertifikası varsa `certs/server/server.crt` (zinciriyle birlikte) ve `certs/server/server.key` olarak koyun; o zaman `bidadyu-ca.crt` gerekmez.
 
 ## Geliştirme
 

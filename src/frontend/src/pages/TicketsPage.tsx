@@ -1,9 +1,10 @@
 import React, { useMemo } from 'react';
 import { Button, Input, Segmented, Select, Table } from 'antd';
-import { AppstoreAddOutlined, ProjectOutlined, SearchOutlined, ToolOutlined, UnorderedListOutlined } from '@ant-design/icons';
+import { AppstoreAddOutlined, PlusOutlined, ProjectOutlined, SearchOutlined, ToolOutlined, UnorderedListOutlined } from '@ant-design/icons';
 import { Empty, Loading, Page } from '../components/Page';
-import { TicketStatus } from '../components/Status';
+import { PriorityTag, TicketStatus } from '../components/Status';
 import { TicketBoard } from '../components/tickets/TicketBoard';
+import { NewTicket } from '../components/tickets/NewTicket';
 import { TicketPanel } from '../components/tickets/TicketPanel';
 import { useData } from '../hooks/useData';
 import { setRouteParams, useRoute } from '../hooks/useHash';
@@ -11,7 +12,7 @@ import { usePermissions } from '../hooks/usePermissions';
 import { useRecentChanges } from '../hooks/useRecentChanges';
 import { formatDateTime, matches, parseUtc, timeAgo } from '../lib/format';
 import { setPreferences, usePreferences, type Preferences } from '../lib/preferences';
-import { TICKET_STATUSES, ticketHost, ticketKind } from '../lib/tickets';
+import { TICKET_STATUSES, priorityRank, ticketHost, ticketKind } from '../lib/tickets';
 import type { Ticket } from '../services/types';
 
 export const TicketsPage: React.FC = () => {
@@ -22,6 +23,7 @@ export const TicketsPage: React.FC = () => {
   const search = params.get('ara') ?? '';
   const kind = params.get('tur') ?? '';
   const status = params.get('durum') ?? 'acik';
+  const owner = params.get('sorumlu') ?? '';
   const { all, counts, failed, loading, updatedAt, reload, remaining, loadMore, setStatus } = tickets;
   const changes = useRecentChanges<Ticket>(all, (t) => t.id, (t) => t.status);
   const hosts = computers.data;
@@ -30,24 +32,26 @@ export const TicketsPage: React.FC = () => {
     () =>
       (all ?? []).filter(
         (t) =>
+          (!owner || (owner === 'ben' ? t.assignedToMe : !t.assignedToId)) &&
           (!kind || (kind === 'program') === (t.type === 'Info')) &&
           (!search || matches(t.message, search) || matches(ticketHost(t, hosts ?? []) ?? t.title, search)),
       ),
-    [all, hosts, kind, search],
+    [all, hosts, kind, search, owner],
   );
   const listed = matching.filter((t) => status === 'tumu' || (status === 'acik' ? t.status !== 'Completed' : t.status === status));
   const opened = all?.find((t) => t.id === params.get('ac'));
   const open = (id: string) => setRouteParams({ ac: id }, !params.has('ac'));
-  const filtered = !!(search || kind);
+  const filtered = !!(search || kind || owner);
 
   return (
     <Page
       title="Destek talepleri"
-      description="Bilgisayarlardaki agent üzerinden gönderilen arıza ve program istekleri"
+      description="Agent üzerinden gelen veya personelin kaydettiği arıza ve program istekleri"
       failed={failed}
       updatedAt={updatedAt}
       onRetry={reload}
       actions={
+        <>
         <Segmented<Preferences['ticketView']>
           aria-label="Görünüm"
           value={view}
@@ -57,6 +61,8 @@ export const TicketsPage: React.FC = () => {
             { value: 'board', icon: <ProjectOutlined />, label: 'Pano' },
           ]}
         />
+        {canOperate && <Button type="primary" icon={<PlusOutlined />} onClick={() => setRouteParams({ yeni: '1' }, true)}>Talep kaydet</Button>}
+        </>
       }
     >
       <div className="toolbar">
@@ -93,6 +99,18 @@ export const TicketsPage: React.FC = () => {
             { value: 'program', label: 'Program talebi' },
           ]}
         />
+        <Select
+          allowClear
+          placeholder="Sorumlu"
+          aria-label="Sorumluya göre süz"
+          style={{ minWidth: 150 }}
+          value={owner || undefined}
+          onChange={(value) => setRouteParams({ sorumlu: value ?? null })}
+          options={[
+            { value: 'ben', label: 'Bana atananlar' },
+            { value: 'yok', label: 'Atanmayanlar' },
+          ]}
+        />
       </div>
 
       {loading && <Loading />}
@@ -103,7 +121,7 @@ export const TicketsPage: React.FC = () => {
         <div className="card">
           <Empty
             art={filtered ? 'search' : 'tickets'}
-            action={filtered && <Button onClick={() => setRouteParams({ ara: null, tur: null })}>Süzgeçleri temizle</Button>}
+            action={filtered && <Button onClick={() => setRouteParams({ ara: null, tur: null, sorumlu: null })}>Süzgeçleri temizle</Button>}
           >
             {filtered ? 'Aramayla eşleşen talep yok.' : status === 'acik' ? 'Açık talep yok.' : 'Bu durumda talep yok.'}
           </Empty>
@@ -112,7 +130,7 @@ export const TicketsPage: React.FC = () => {
       {all && view === 'list' && listed.length > 0 && (
         <Table<Ticket>
           className="card-table"
-          scroll={{ x: 860 }}
+          scroll={{ x: 1080 }}
           size={density === 'compact' ? 'small' : 'middle'}
           rowKey="id"
           sticky
@@ -129,12 +147,19 @@ export const TicketsPage: React.FC = () => {
                   </span>
                   <span>
                     <span className="two-lines">{t.message}</span>
-                    <span className="cell-sub">{ticketKind(t)}</span>
+                    <span className="cell-sub">{ticketKind(t)}{t.commentCount > 0 && `, ${t.commentCount} not`}</span>
                   </span>
                 </button>
               ),
             },
             { title: 'Bilgisayar', width: 170, render: (_, t) => ticketHost(t, hosts ?? []) ?? '—' },
+            {
+              title: 'Öncelik',
+              width: 110,
+              sorter: (a, b) => priorityRank(a) - priorityRank(b),
+              render: (_, t) => (t.priority === 'Normal' ? 'Normal' : <PriorityTag ticket={t} />),
+            },
+            { title: 'Sorumlu', width: 140, render: (_, t) => t.assignedTo ?? '—' },
             {
               title: 'Geldiği zaman',
               width: 150,
@@ -166,6 +191,7 @@ export const TicketsPage: React.FC = () => {
         </p>
       )}
 
+      <NewTicket />
       <TicketPanel ticket={opened} onClose={() => setRouteParams({ ac: null })} />
     </Page>
   );

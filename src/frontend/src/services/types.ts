@@ -8,6 +8,89 @@ export interface Ticket {
   entityId: string | null;
   status: 'Pending' | 'InProgress' | 'Completed';
   createdAt: string;
+  priority: 'Low' | 'Normal' | 'High' | 'Urgent';
+  assignedToId: string | null;
+  assignedTo: string | null;
+  assignedToMe: boolean;
+  /** Personelin yazdığı iç notların sayısı */
+  commentCount: number;
+}
+
+export interface TicketComment {
+  id: string;
+  text: string;
+  userName: string;
+  /** Durum veya sorumlu değişince kendiliğinden eklenen satır */
+  isSystem: boolean;
+  createdAt: string;
+}
+
+export interface Assignee {
+  id: string;
+  name: string;
+  isMe: boolean;
+}
+
+export interface AssetInput {
+  tag: string | null;
+  category: string;
+  name: string;
+  serialNumber: string | null;
+  status: string;
+  location: string | null;
+  department: string | null;
+  assignedTo: string | null;
+  ipAddress: string | null;
+  supplier: string | null;
+  /** YYYY-AA-GG */
+  purchasedOn: string | null;
+  warrantyEndsOn: string | null;
+  notes: string | null;
+  computerId: string | null;
+}
+
+export interface Asset extends AssetInput {
+  id: string;
+  hostname: string | null;
+  createdAt: string;
+}
+
+export interface AssetEvent {
+  id: string;
+  kind: 'Created' | 'Changed' | 'Maintenance' | 'Note';
+  text: string;
+  userName: string;
+  createdAt: string;
+}
+
+export interface StockItem {
+  id: string;
+  name: string;
+  unit: string;
+  quantity: number;
+  minQuantity: number;
+  location: string | null;
+  usedWith: string | null;
+}
+
+export interface StockMovement {
+  id: string;
+  change: number;
+  reason: string | null;
+  userName: string;
+  createdAt: string;
+}
+
+export interface License {
+  id: string;
+  name: string;
+  vendor: string | null;
+  seats: number | null;
+  expiresOn: string | null;
+  installedName: string | null;
+  notes: string | null;
+  /** Kurulu olduğu bilgisayar sayısı; program adı girilmediyse null */
+  used: number | null;
 }
 
 export interface Computer {
@@ -21,6 +104,14 @@ export interface Computer {
   isApproved: boolean;
   agentVersion: string | null;
   lastSeen: string | null;
+  /** Donanım bilgisini agent 1.4.0 ve üstü gönderir */
+  cpuInfo: string | null;
+  ramGb: number | null;
+  diskInfo: string | null;
+  manufacturer: string | null;
+  model: string | null;
+  serialNumber: string | null;
+  printers: string | null;
 }
 
 export interface InstalledSoftware {

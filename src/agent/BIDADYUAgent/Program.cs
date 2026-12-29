@@ -8,6 +8,7 @@ Application.SetCompatibleTextRenderingDefault(false);
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.Configure<AppSettings>(builder.Configuration.GetSection("AppSettings"));
 builder.Services.AddHttpClient();
+builder.Services.ConfigureHttpClientDefaults(http => http.ConfigurePrimaryHttpMessageHandler(ServerTrust.CreateHandler));
 builder.Services.AddHostedService<Worker>();
 builder.Services.AddHostedService<ScreenShare>();
 

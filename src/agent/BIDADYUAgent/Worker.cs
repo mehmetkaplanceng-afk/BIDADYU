@@ -62,7 +62,10 @@ public class Worker : BackgroundService
                 {
                     if (!ip.StartsWith("http://") && !ip.StartsWith("https://"))
                         ip = "http://" + ip;
-                    if (!ip.Contains(":5000"))
+                    // https adresi olduğu gibi kullanılır; şifresiz bağlantı eskisi gibi 5000 kapısına gider
+                    if (ip.StartsWith("https://"))
+                        ip = ip.TrimEnd('/');
+                    else if (!ip.Contains(":5000"))
                         ip = ip.TrimEnd('/') + ":5000";
                     _appSettings.ServerUrl = ip;
                 }
@@ -207,6 +210,7 @@ public class Worker : BackgroundService
             if (DateTime.UtcNow - _lastInventoryScan > TimeSpan.FromMinutes(5))
             {
                 await ScanAndReportInventoryAsync();
+                await ReportHardwareAsync();
                 _lastInventoryScan = DateTime.UtcNow;
             }
         }
@@ -217,6 +221,19 @@ public class Worker : BackgroundService
     }
 
     private DateTime _lastInventoryScan = DateTime.MinValue;
+
+    private async Task ReportHardwareAsync()
+    {
+        try
+        {
+            using var response = await _httpClient.PostAsJsonAsync($"{_appSettings.ServerUrl}/api/Agent/hardware", HardwareInfo.Read());
+            if (!response.IsSuccessStatusCode) _logger.LogWarning("Donanım bilgisi kaydedilmedi: {Status}", (int)response.StatusCode);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning("Donanım bilgisi gönderilemedi: {Message}", ex.Message);
+        }
+    }
 
     private async Task ScanAndReportInventoryAsync()
     {

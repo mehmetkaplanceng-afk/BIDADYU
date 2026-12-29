@@ -456,6 +456,12 @@ namespace BIDADYUManagement.Infrastructure.Data.Migrations
                     b.Property<string>("MacAddress")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Manufacturer")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Model")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Notes")
                         .HasColumnType("TEXT");
 
@@ -468,8 +474,14 @@ namespace BIDADYUManagement.Infrastructure.Data.Migrations
                     b.Property<string>("OsVersion")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Printers")
+                        .HasColumnType("TEXT");
+
                     b.Property<int?>("RamGb")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("SerialNumber")
+                        .HasColumnType("TEXT");
 
                     b.Property<int>("Status")
                         .HasColumnType("INTEGER");
@@ -705,6 +717,115 @@ namespace BIDADYUManagement.Infrastructure.Data.Migrations
                     b.ToTable("DeploymentLogs");
                 });
 
+            modelBuilder.Entity("BIDADYUManagement.Domain.Entities.Inventory.Asset", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AssignedTo")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("ComputerId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Department")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("IpAddress")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Location")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly?>("PurchasedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SerialNumber")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Supplier")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Tag")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly?>("WarrantyEndsOn")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Category");
+
+                    b.HasIndex("ComputerId");
+
+                    b.HasIndex("Tag")
+                        .IsUnique();
+
+                    b.ToTable("Assets");
+                });
+
+            modelBuilder.Entity("BIDADYUManagement.Domain.Entities.Inventory.AssetEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("AssetId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UserName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssetId");
+
+                    b.ToTable("AssetEvents");
+                });
+
             modelBuilder.Entity("BIDADYUManagement.Domain.Entities.Inventory.InstalledSoftware", b =>
                 {
                     b.Property<Guid>("Id")
@@ -763,6 +884,123 @@ namespace BIDADYUManagement.Infrastructure.Data.Migrations
                     b.HasIndex("MatchedVersionId");
 
                     b.ToTable("InstalledSoftwares");
+                });
+
+            modelBuilder.Entity("BIDADYUManagement.Domain.Entities.Inventory.License", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly?>("ExpiresOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("InstalledName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("Seats")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Vendor")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Licenses");
+                });
+
+            modelBuilder.Entity("BIDADYUManagement.Domain.Entities.Inventory.StockItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Location")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("MinQuantity")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UsedWith")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("StockItems");
+                });
+
+            modelBuilder.Entity("BIDADYUManagement.Domain.Entities.Inventory.StockMovement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Change")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Reason")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("StockItemId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UserName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StockItemId");
+
+                    b.ToTable("StockMovements");
                 });
 
             modelBuilder.Entity("BIDADYUManagement.Domain.Entities.Software.Software", b =>
@@ -1020,6 +1258,9 @@ namespace BIDADYUManagement.Infrastructure.Data.Migrations
                     b.Property<string>("ActionUrl")
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("AssignedToId")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
@@ -1035,6 +1276,12 @@ namespace BIDADYUManagement.Infrastructure.Data.Migrations
                     b.Property<string>("Message")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<string>("Priority")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("Normal");
 
                     b.Property<DateTime?>("ReadAt")
                         .HasColumnType("TEXT");
@@ -1057,6 +1304,8 @@ namespace BIDADYUManagement.Infrastructure.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AssignedToId");
 
                     b.ToTable("Notifications");
                 });
@@ -1097,6 +1346,39 @@ namespace BIDADYUManagement.Infrastructure.Data.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("SystemSettings");
+                });
+
+            modelBuilder.Entity("BIDADYUManagement.Domain.Entities.System.TicketComment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsSystem")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("NotificationId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UserName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NotificationId");
+
+                    b.ToTable("TicketComments");
                 });
 
             modelBuilder.Entity("BIDADYUManagement.Domain.Entities.Auth.PasswordResetToken", b =>
@@ -1270,6 +1552,25 @@ namespace BIDADYUManagement.Infrastructure.Data.Migrations
                     b.Navigation("JobTarget");
                 });
 
+            modelBuilder.Entity("BIDADYUManagement.Domain.Entities.Inventory.Asset", b =>
+                {
+                    b.HasOne("BIDADYUManagement.Domain.Entities.Computers.Computer", "Computer")
+                        .WithMany()
+                        .HasForeignKey("ComputerId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Computer");
+                });
+
+            modelBuilder.Entity("BIDADYUManagement.Domain.Entities.Inventory.AssetEvent", b =>
+                {
+                    b.HasOne("BIDADYUManagement.Domain.Entities.Inventory.Asset", null)
+                        .WithMany("Events")
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("BIDADYUManagement.Domain.Entities.Inventory.InstalledSoftware", b =>
                 {
                     b.HasOne("BIDADYUManagement.Domain.Entities.Computers.Computer", "Computer")
@@ -1291,6 +1592,15 @@ namespace BIDADYUManagement.Infrastructure.Data.Migrations
                     b.Navigation("MatchedSoftware");
 
                     b.Navigation("MatchedVersion");
+                });
+
+            modelBuilder.Entity("BIDADYUManagement.Domain.Entities.Inventory.StockMovement", b =>
+                {
+                    b.HasOne("BIDADYUManagement.Domain.Entities.Inventory.StockItem", null)
+                        .WithMany("Movements")
+                        .HasForeignKey("StockItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("BIDADYUManagement.Domain.Entities.Software.Software", b =>
@@ -1322,6 +1632,23 @@ namespace BIDADYUManagement.Infrastructure.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Software");
+                });
+
+            modelBuilder.Entity("BIDADYUManagement.Domain.Entities.System.Notification", b =>
+                {
+                    b.HasOne("BIDADYUManagement.Domain.Entities.Auth.User", null)
+                        .WithMany()
+                        .HasForeignKey("AssignedToId")
+                        .OnDelete(DeleteBehavior.SetNull);
+                });
+
+            modelBuilder.Entity("BIDADYUManagement.Domain.Entities.System.TicketComment", b =>
+                {
+                    b.HasOne("BIDADYUManagement.Domain.Entities.System.Notification", null)
+                        .WithMany()
+                        .HasForeignKey("NotificationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("BIDADYUManagement.Domain.Entities.Auth.Role", b =>
@@ -1372,6 +1699,16 @@ namespace BIDADYUManagement.Infrastructure.Data.Migrations
             modelBuilder.Entity("BIDADYUManagement.Domain.Entities.Deployments.DeploymentJobTarget", b =>
                 {
                     b.Navigation("Logs");
+                });
+
+            modelBuilder.Entity("BIDADYUManagement.Domain.Entities.Inventory.Asset", b =>
+                {
+                    b.Navigation("Events");
+                });
+
+            modelBuilder.Entity("BIDADYUManagement.Domain.Entities.Inventory.StockItem", b =>
+                {
+                    b.Navigation("Movements");
                 });
 
             modelBuilder.Entity("BIDADYUManagement.Domain.Entities.Software.Software", b =>

@@ -35,6 +35,13 @@ public class ComputersController : ControllerBase
                 c.MacAddress,
                 c.IpAddress,
                 c.OsVersion,
+                c.CpuInfo,
+                c.RamGb,
+                c.DiskInfo,
+                c.Manufacturer,
+                c.Model,
+                c.SerialNumber,
+                c.Printers,
                 // Eğer Agent varsa ve Onaylı ise, Son Görülme (LastHeartbeatAt) 35 saniyeden eskiyse Çevrimdışı yap
                 Status = (c.Agent != null && c.Agent.RegistrationStatus == BIDADYUManagement.Domain.Enums.AgentRegistrationStatus.Approved)
                     ? (c.Agent.LastHeartbeatAt.HasValue && c.Agent.LastHeartbeatAt.Value >= threshold ? "Online" : "Offline")

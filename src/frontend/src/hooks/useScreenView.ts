@@ -9,6 +9,18 @@ interface ScreenStatus {
   reason: string | null;
 }
 
+export type Grant = 'Off' | 'Requested' | 'On' | 'Refused';
+
+export interface ScreenExtras {
+  control: Grant;
+  audio: Grant;
+  /** old: agent desteklemiyor, open: sunucuya şifresiz bağlanıyor */
+  agent: 'old' | 'open' | 'private';
+  screens: number;
+}
+
+const NO_EXTRAS: ScreenExtras = { control: 'Off', audio: 'Off', agent: 'old', screens: 1 };
+
 const STATE_CODE = { Requested: 0, Active: 1, Ended: 2 };
 
 /** Ekran izleme oturumunu açar, kareleri tuvale çizer; bileşen kapanınca oturumu da kapatır. */
@@ -18,6 +30,8 @@ export const useScreenView = (computerId: string) => {
   const [reason, setReason] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [hasImage, setHasImage] = useState(false);
+  const [session, setSession] = useState<string | null>(null);
+  const [extras, setExtras] = useState(NO_EXTRAS);
 
   useEffect(() => {
     const abort = new AbortController();
@@ -25,22 +39,30 @@ export const useScreenView = (computerId: string) => {
     const stop = () => {
       if (id) void api.delete(`/Screen/${id}`).catch(() => undefined);
       id = null;
+      setSession(null);
     };
 
     const run = async () => {
       try {
         id = (await api.post('/Screen', { computerId })).data.id;
         if (abort.signal.aborted) return stop();
+        setSession(id);
         setPhase('waiting');
 
         let known: ScreenStatus = { state: 'Requested', blocked: false, reason: null };
         let after = 0;
+        let knownExtras = '';
         while (!abort.signal.aborted) {
           const { data, headers } = await api.get<Blob>(`/Screen/${id}`, {
-            params: { after, state: STATE_CODE[known.state], blocked: known.blocked },
+            params: { after, state: STATE_CODE[known.state], blocked: known.blocked, extras: knownExtras },
             responseType: 'blob',
             signal: abort.signal,
           });
+          if (headers['x-extras'] !== knownExtras) {
+            knownExtras = String(headers['x-extras']);
+            const [control, audio, agent, screens] = knownExtras.split(',');
+            setExtras({ control: control as Grant, audio: audio as Grant, agent: agent as ScreenExtras['agent'], screens: Number(screens) });
+          }
           if (data.type.startsWith('image/')) {
             after = Number(headers['x-frame']);
             known = { ...known, state: 'Active' };
@@ -59,6 +81,7 @@ export const useScreenView = (computerId: string) => {
           known = JSON.parse(await data.text());
           if (known.state === 'Ended') {
             id = null;
+            setSession(null);
             setReason(known.reason ?? 'Bağlantı kapandı.');
             setPhase('ended');
             return;
@@ -85,8 +108,9 @@ export const useScreenView = (computerId: string) => {
   const retry = () => {
     setPhase('connecting');
     setHasImage(false);
+    setExtras(NO_EXTRAS);
     setAttempt((n) => n + 1);
   };
 
-  return { canvas, phase, reason, hasImage, retry };
+  return { canvas, phase, reason, hasImage, session, extras, retry };
 };

@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import type { Computer, Deployment, Package, Software, User } from '../services/types';
+import type { Asset, Computer, Deployment, License, Package, Software, StockItem, User } from '../services/types';
 import type { Resource } from './useResource';
 import type { TicketActions } from './useTickets';
 
@@ -14,6 +14,9 @@ export interface AppData {
   deployments: Resource<Deployment[]>;
   packages: Resource<Package[]>;
   software: Resource<Software[]>;
+  assets: Resource<Asset[]>;
+  stock: Resource<StockItem[]>;
+  licenses: Resource<License[]>;
   tickets: TicketActions;
   onChangeEmail: () => void;
   onChangePassword: () => void;

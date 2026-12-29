@@ -10,7 +10,7 @@ import { isActive } from '../../lib/deployments';
 import { parseUtc, plainText } from '../../lib/format';
 import { permissions } from '../../lib/permissions';
 import { usePreferences } from '../../lib/preferences';
-import type { Computer, Deployment, Package, Software, Ticket } from '../../services/types';
+import type { Asset, Computer, Deployment, License, Package, Software, StockItem, Ticket } from '../../services/types';
 import { DesktopShell } from './DesktopShell';
 import { MobileShell } from './MobileShell';
 
@@ -59,10 +59,13 @@ export const Panel: React.FC<Props> = ({ user, onChangeEmail, onChangePassword, 
   if (nowBusy !== busy) setBusy(nowBusy);
   const packages = useResource<Package[]>('/Packages', 60_000);
   const software = useResource<Software[]>('/Software', 60_000);
+  const assets = useResource<Asset[]>('/Assets', 60_000);
+  const stock = useResource<StockItem[]>('/Stock', 60_000);
+  const licenses = useResource<License[]>('/Licenses', 60_000);
   const Shell = useIsMobile() ? MobileShell : DesktopShell;
 
   return (
-    <DataContext value={{ user, tickets, computers, deployments, packages, software, onChangeEmail, onChangePassword, onLogout }}>
+    <DataContext value={{ user, tickets, computers, deployments, packages, software, assets, stock, licenses, onChangeEmail, onChangePassword, onLogout }}>
       <PermissionsContext value={can}>
         <Shell />
         <TicketToasts />

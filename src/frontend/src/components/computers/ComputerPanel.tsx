@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Button, Popconfirm, Tabs, Tooltip } from 'antd';
-import { DeleteOutlined, DownOutlined, EyeOutlined, SendOutlined, StarFilled, StarOutlined, UpOutlined } from '@ant-design/icons';
+import { DeleteOutlined, DownOutlined, EyeOutlined, PlusOutlined, SendOutlined, StarFilled, StarOutlined, UpOutlined } from '@ant-design/icons';
 import { useData } from '../../hooks/useData';
 import { usePermissions } from '../../hooks/usePermissions';
 import { activityOf, latestTargets } from '../../lib/deployments';
@@ -12,7 +12,7 @@ import type { Computer } from '../../services/types';
 import { ApproveButton } from '../ApproveButton';
 import { InstalledSoftwareList } from '../InstalledSoftwareList';
 import { Empty } from '../Page';
-import { ComputerStatus, TargetStatus, TicketStatus } from '../Status';
+import { AssetStatus, ComputerStatus, TargetStatus, TicketStatus } from '../Status';
 import { SidePanel } from '../ui/SidePanel';
 import { CopyText } from '../ui/bits';
 import { ComputerArt } from '../visuals/ComputerArt';
@@ -29,6 +29,12 @@ const Facts: React.FC<{ computer: Computer }> = ({ computer: c }) => (
     <dd><CopyText value={c.macAddress} /></dd>
     <dt>İşletim sistemi</dt>
     <dd>{formatOs(c.osVersion)}{c.osVersion && <small className="mono">{c.osVersion}</small>}</dd>
+    {(c.manufacturer || c.model) && (<><dt>Marka ve model</dt><dd>{[c.manufacturer, c.model].filter(Boolean).join(' ')}</dd></>)}
+    {c.serialNumber && (<><dt>Seri no</dt><dd><CopyText value={c.serialNumber} /></dd></>)}
+    {c.cpuInfo && (<><dt>İşlemci</dt><dd>{c.cpuInfo}</dd></>)}
+    {c.ramGb && (<><dt>Bellek</dt><dd>{c.ramGb} GB</dd></>)}
+    {c.diskInfo && (<><dt>Disk</dt><dd className="pre-line">{c.diskInfo}</dd></>)}
+    {c.printers && (<><dt>Yazıcılar</dt><dd className="pre-line">{c.printers}</dd></>)}
     <dt>Agent sürümü</dt>
     <dd className="mono">{c.agentVersion ?? 'Agent kurulu değil'}</dd>
     <dt>Onay</dt>
@@ -84,6 +90,27 @@ const Tickets: React.FC<{ computer: Computer }> = ({ computer }) => {
       {tickets.remaining > 0 && (
         <Button type="link" onClick={tickets.loadMore}>Daha eski taleplere de bak</Button>
       )}
+    </>
+  );
+};
+
+const Assets: React.FC<{ computer: Computer }> = ({ computer }) => {
+  const { assets } = useData();
+  const { canOperate } = usePermissions();
+  const rows = (assets.data ?? []).filter((a) => a.computerId === computer.id);
+  const add = canOperate && <Button icon={<PlusOutlined />} href={`#envanter?yeni=1&bilgisayar=${computer.id}`}>Envantere ekle</Button>;
+  if (rows.length === 0) return <Empty art="packages" action={add}>Bu bilgisayara bağlı demirbaş kaydı yok.</Empty>;
+  return (
+    <>
+      <ul className="rows">
+        {rows.map((a) => (
+          <li key={a.id}>
+            <a href={`#envanter?ac=${a.id}`}>{a.name}<small>{[a.tag, a.assignedTo].filter(Boolean).join(', ')}</small></a>
+            <AssetStatus status={a.status} />
+          </li>
+        ))}
+      </ul>
+      {add}
     </>
   );
 };
@@ -186,6 +213,7 @@ export const ComputerPanel: React.FC<Props> = ({ computer, siblings, onOpen, onC
               { key: 'genel', label: 'Genel bilgiler', children: <Facts computer={computer} /> },
               { key: 'yazilim', label: 'Yazılımlar', children: <InstalledSoftwareList computerId={computer.id} /> },
               ...(canOperate ? [{ key: 'dagitim', label: 'Dağıtımlar', children: <History computer={computer} /> }] : []),
+              { key: 'demirbas', label: 'Demirbaş', children: <Assets computer={computer} /> },
               { key: 'talep', label: 'Talepler', children: <Tickets computer={computer} /> },
             ]}
           />

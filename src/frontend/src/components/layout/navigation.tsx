@@ -2,7 +2,10 @@ import React from 'react';
 import {
   AppstoreOutlined,
   CustomerServiceOutlined,
+  BarcodeOutlined,
   DesktopOutlined,
+  ExperimentOutlined,
+  FileProtectOutlined,
   HomeOutlined,
   InboxOutlined,
   SendOutlined,
@@ -34,6 +37,14 @@ export const SECTIONS: { title: string; pages: PageLink[] }[] = [
       { key: 'yazilimlar', label: 'Yazılımlar', icon: <AppstoreOutlined /> },
       { key: 'paketler', label: 'Paketler', icon: <InboxOutlined /> },
       { key: 'dagitimlar', label: 'Dağıtımlar', icon: <SendOutlined />, needs: 'canOperate' },
+    ],
+  },
+  {
+    title: 'Envanter',
+    pages: [
+      { key: 'envanter', label: 'Demirbaşlar', icon: <BarcodeOutlined /> },
+      { key: 'stok', label: 'Sarf malzemeler', icon: <ExperimentOutlined /> },
+      { key: 'lisanslar', label: 'Lisanslar', icon: <FileProtectOutlined /> },
     ],
   },
   {

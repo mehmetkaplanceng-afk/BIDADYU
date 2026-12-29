@@ -1183,7 +1183,7 @@ a.cell-main:hover {
 .screen-view { display: grid; gap: 14px; }
 .screen-view header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .screen-view header strong { font-size: 17px; overflow-wrap: anywhere; }
-.screen-actions { display: flex; gap: 8px; margin-left: auto; }
+.screen-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 .screen-stage {
   position: relative;
   display: grid;
@@ -1195,6 +1195,8 @@ a.cell-main:hover {
   overflow: hidden;
 }
 .screen-stage canvas { max-width: 100%; max-height: 100%; min-width: 0; min-height: 0; }
+.screen-stage canvas[data-control] { cursor: crosshair; touch-action: none; outline: 3px solid var(--action); outline-offset: -3px; }
+.screen-hint { margin: 0; color: var(--muted); }
 .screen-stage canvas[hidden] { display: none; }
 .screen-message { display: grid; justify-items: center; gap: 16px; max-width: 420px; padding: 24px; text-align: center; }
 .screen-message p { margin: 0; }
@@ -1206,3 +1208,64 @@ a.cell-main:hover {
 }
 
 .watch-button { margin-top: 10px; }
+
+/* Envanter ve notlar */
+.pre-line { white-space: pre-line; }
+.chips.category-chips { margin-bottom: 14px; }
+@media (min-width: 768px) {
+  .chips.category-chips { flex-wrap: wrap; margin-inline: 0; padding: 0; }
+  .category-chips button { min-height: 36px; padding: 0 14px; }
+}
+.ticket-computer { margin-bottom: 16px; }
+.inline-link.ant-btn { height: auto; padding: 0; }
+.after-drop { margin-top: 14px; }
+.software-hero strong { display: block; }
+
+.note-form { display: grid; justify-items: start; gap: 10px; margin-bottom: 18px; }
+
+.timeline { margin: 0; padding: 0; list-style: none; }
+
+.timeline li {
+  position: relative;
+  padding: 0 0 16px 22px;
+  border-left: 2px solid var(--line);
+  margin-left: 6px;
+}
+
+.timeline li:last-child { border-left-color: transparent; padding-bottom: 0; }
+
+.timeline li::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: -7px;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.timeline [data-quiet]::before { background: var(--idle-mark); }
+.timeline [data-quiet] p { color: var(--muted); }
+.timeline strong { font-weight: 600; }
+.timeline p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.timeline small { color: var(--muted); font-size: 13px; }
+
+.priority {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: var(--track);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.priority-High { background: var(--wait-soft); color: var(--wait); }
+.priority-Urgent { background: var(--bad-soft); color: var(--bad); }
+
+/* Dördüncü kart alt satırda yalnız kalmasın */
+@media (min-width: 1081px) {
+  .grid-three:has(> :nth-child(4)) { grid-template-columns: 1fr 1fr; }
+}

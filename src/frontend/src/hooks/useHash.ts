@@ -23,7 +23,7 @@ export const useRoute = () => {
 };
 
 // Menüden geri dönüldüğünde süzgeçler korunur; açık panel ve sihirbaz korunmaz
-const TRANSIENT = ['ac', 'yeni', 'paket', 'takip', 'hedef', 'yazilim'];
+const TRANSIENT = ['ac', 'yeni', 'paket', 'takip', 'hedef', 'yazilim', 'bilgisayar'];
 const lastQuery = new Map<string, string>();
 
 export const hrefFor = (page: string) => {

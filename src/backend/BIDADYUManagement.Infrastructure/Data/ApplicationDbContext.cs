@@ -35,6 +35,11 @@ public class ApplicationDbContext : DbContext
 
     // Inventory
     public DbSet<InstalledSoftware> InstalledSoftwares => Set<InstalledSoftware>();
+    public DbSet<Asset> Assets => Set<Asset>();
+    public DbSet<AssetEvent> AssetEvents => Set<AssetEvent>();
+    public DbSet<StockItem> StockItems => Set<StockItem>();
+    public DbSet<StockMovement> StockMovements => Set<StockMovement>();
+    public DbSet<License> Licenses => Set<License>();
 
     // Deployments
     public DbSet<DeploymentJob> DeploymentJobs => Set<DeploymentJob>();
@@ -48,6 +53,7 @@ public class ApplicationDbContext : DbContext
     // System
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<TicketComment> TicketComments => Set<TicketComment>();
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

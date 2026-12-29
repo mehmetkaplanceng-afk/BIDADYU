@@ -8,6 +8,7 @@ import { formatDateTime, timeAgo } from '../../lib/format';
 import { TICKET_STATUSES, ticketHost, ticketKind } from '../../lib/tickets';
 import type { Ticket } from '../../services/types';
 import { ComputerStatus } from '../Status';
+import { TicketDetails } from './TicketDetails';
 import { SidePanel } from '../ui/SidePanel';
 
 export const TicketPanel: React.FC<{ ticket: Ticket | undefined; onClose: () => void }> = ({ ticket, onClose }) => {
@@ -76,8 +77,8 @@ export const TicketPanel: React.FC<{ ticket: Ticket | undefined; onClose: () => 
           <dl className="facts">
             <dt>Geldiği zaman</dt>
             <dd>{formatDateTime(ticket.createdAt)} ({timeAgo(ticket.createdAt)})</dd>
-            <dt>Bilgisayar</dt>
-            <dd>{ticketHost(ticket, computers.data ?? []) ?? 'Bilinmiyor'}{computers.data && !computer && <small>Kaydı silinmiş</small>}</dd>
+            <dt>{ticket.entityId ? 'Bilgisayar' : 'Bildiren'}</dt>
+            <dd>{ticketHost(ticket, computers.data ?? []) ?? 'Belirtilmedi'}{ticket.entityId && computers.data && !computer && <small>Kaydı silinmiş</small>}</dd>
             {computer && (
               <>
                 <dt>Bağlantı</dt>
@@ -88,8 +89,9 @@ export const TicketPanel: React.FC<{ ticket: Ticket | undefined; onClose: () => 
             )}
           </dl>
           {computer && (
-            <Button icon={<DesktopOutlined />} href={`#bilgisayarlar?ac=${computer.id}`}>Bilgisayarı aç</Button>
+            <Button className="ticket-computer" icon={<DesktopOutlined />} href={`#bilgisayarlar?ac=${computer.id}`}>Bilgisayarı aç</Button>
           )}
+          <TicketDetails key={ticket.id} ticket={ticket} />
         </>
       )}
     </SidePanel>

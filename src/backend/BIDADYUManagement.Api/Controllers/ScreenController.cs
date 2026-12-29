@@ -1,4 +1,5 @@
 using BIDADYUManagement.Api.Security;
+using BIDADYUManagement.Domain.Entities.System;
 using BIDADYUManagement.Domain.Enums;
 using BIDADYUManagement.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
@@ -42,11 +43,12 @@ public class ScreenController(ApplicationDbContext context, ScreenSessions sessi
 
     /// <summary>Yeni kare varsa JPEG, yoksa durumu JSON olarak döner.</summary>
     [HttpGet("{id}")]
-    public async Task<IActionResult> Next(Guid id, [FromQuery] int after, [FromQuery] ScreenState state, [FromQuery] bool blocked, CancellationToken cancellationToken)
+    public async Task<IActionResult> Next(Guid id, [FromQuery] int after, [FromQuery] ScreenState state, [FromQuery] bool blocked, [FromQuery] string? extras, CancellationToken cancellationToken)
     {
         if (Own(id) is not { } session) return NotFound(new { Message = "İzleme oturumu bulunamadı." });
-        var next = await session.WaitAsync(after, state, blocked, cancellationToken);
+        var next = await session.WaitAsync(after, state, blocked, extras ?? session.Extras, cancellationToken);
         Response.Headers.CacheControl = "no-store";
+        Response.Headers["X-Extras"] = session.Extras;
         if (next.Frame != null)
         {
             Response.Headers["X-Frame"] = next.FrameNo.ToString();
@@ -60,6 +62,48 @@ public class ScreenController(ApplicationDbContext context, ScreenSessions sessi
     {
         Own(id)?.End("İzleyen kapattı.");
         return NoContent();
+    }
+
+    /// <summary>Kullanıcıdan fare/klavye veya ses için izin ister.</summary>
+    [HttpPost("{id}/{extra:regex(^(control|audio)$)}")]
+    public async Task<IActionResult> RequestExtra(Guid id, ScreenExtra extra)
+    {
+        if (Own(id) is not { } session) return NotFound(new { Message = "İzleme oturumu bulunamadı." });
+        if (!Request.IsPrivate()) return StatusCode(StatusCodes.Status403Forbidden, new { Message = "Kontrol ve ses için panele https adresinden girin." });
+        if (session.AgentIsPrivate == null) return Conflict(new { Message = "Bu bilgisayardaki agent kontrol ve sesi desteklemiyor (en az 1.4.0 gerekir)." });
+        if (session.AgentIsPrivate == false) return Conflict(new { Message = "Bu bilgisayardaki agent sunucuya şifresiz bağlanıyor. Kontrol ve ses için https adresiyle bağlanması gerekir." });
+
+        context.AddAudit(HttpContext, extra == ScreenExtra.Control ? "SCREEN_CONTROL_REQUESTED" : "SCREEN_AUDIO_REQUESTED", "Computer", session.ComputerId);
+        await context.SaveChangesAsync();
+        return session.SetGrant(extra, ScreenGrant.Requested) ? NoContent() : Conflict(new { Message = "İstek zaten gönderildi." });
+    }
+
+    [HttpDelete("{id}/{extra:regex(^(control|audio)$)}")]
+    public IActionResult StopExtra(Guid id, ScreenExtra extra)
+    {
+        Own(id)?.SetGrant(extra, ScreenGrant.Off);
+        return NoContent();
+    }
+
+    [HttpPost("{id}/input")]
+    public IActionResult Input(Guid id, [FromBody] ScreenInput[] inputs)
+    {
+        if (Own(id) is not { } session) return NotFound();
+        if (!Request.IsPrivate()) return StatusCode(StatusCodes.Status403Forbidden);
+        if (inputs.Length is 0 or > 200 || inputs.Any(i => i.T is not { Length: 1 } || i.C?.Length > 20)) return BadRequest();
+        return session.AddInputs(inputs) ? NoContent() : Conflict();
+    }
+
+    /// <summary>24 kHz, tek kanal, 16 bit ses; yeni ses yoksa boş</summary>
+    [HttpGet("{id}/audio")]
+    public async Task<IActionResult> Sound(Guid id, [FromQuery] int after, CancellationToken cancellationToken)
+    {
+        if (Own(id) is not { } session) return NotFound();
+        if (!Request.IsPrivate()) return StatusCode(StatusCodes.Status403Forbidden);
+        var (no, data) = await session.WaitAudioAsync(after, cancellationToken);
+        Response.Headers.CacheControl = "no-store";
+        Response.Headers["X-Audio"] = no.ToString();
+        return File(data, "application/octet-stream");
     }
 
     // Başkasının oturumu, kimliği bilinse bile izlenemez
@@ -97,14 +141,57 @@ public class AgentScreenController(ApplicationDbContext context, ScreenSessions 
     /// <summary>Boş gövde "ekran değişmedi" demektir. 410 dönünce agent aktarımı bitirir.</summary>
     [HttpPost("{id}/frame")]
     [RequestSizeLimit(MaxFrameBytes)]
-    public async Task<IActionResult> Frame(Guid id, [FromHeader(Name = "X-Agent-Token")] string? token, [FromQuery] bool blocked, CancellationToken cancellationToken)
+    public async Task<IActionResult> Frame(Guid id, [FromHeader(Name = "X-Agent-Token")] string? token, [FromQuery] bool blocked, CancellationToken cancellationToken, [FromQuery] int screens = 1)
     {
         if (await FindAsync(id, token) is not { } session) return NotFound();
+        session.Screens = Math.Clamp(screens, 1, 16);
         using var body = new MemoryStream();
         await Request.Body.CopyToAsync(body, cancellationToken);
         var frame = body.Length == 0 ? null : body.ToArray();
         if (frame != null && !frame.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF])) return BadRequest();
         return await session.PutFrameAsync(frame, blocked, cancellationToken) ? NoContent() : StatusCode(StatusCodes.Status410Gone);
+    }
+
+    /// <summary>İzin isteklerini ve fare/klavye olaylarını bekler; agent oturum boyunca çağırır.</summary>
+    [HttpGet("{id}/extras")]
+    public async Task<IActionResult> Extras(Guid id, [FromHeader(Name = "X-Agent-Token")] string? token, [FromQuery] int version, CancellationToken cancellationToken)
+    {
+        if (await FindAsync(id, token) is not { } session) return NotFound();
+        if (await session.WaitExtrasAsync(version, Request.IsPrivate(), cancellationToken) is not { } next) return StatusCode(StatusCodes.Status410Gone);
+        return Ok(new { next.Version, Control = next.Control.ToString(), Audio = next.Audio.ToString(), Events = next.Inputs });
+    }
+
+    /// <summary>Kullanıcının yanıtı; açık izni geri almak için de kullanılır.</summary>
+    [HttpPost("{id}/grant/{extra:regex(^(control|audio)$)}")]
+    public async Task<IActionResult> Grant(Guid id, ScreenExtra extra, [FromHeader(Name = "X-Agent-Token")] string? token, [FromBody] ScreenAnswer answer)
+    {
+        if (await FindAsync(id, token) is not { } session) return NotFound();
+        if (answer.Accepted && !Request.IsPrivate()) return StatusCode(StatusCodes.Status403Forbidden);
+
+        var name = extra == ScreenExtra.Control ? "SCREEN_CONTROL" : "SCREEN_AUDIO";
+        context.AuditLogs.Add(new AuditLog
+        {
+            UserId = session.UserId,
+            UserName = session.UserName,
+            Action = answer.Accepted ? $"{name}_ALLOWED" : $"{name}_REFUSED",
+            EntityType = "Computer",
+            EntityId = session.ComputerId.ToString(),
+            IpAddress = session.IpAddress
+        });
+        await context.SaveChangesAsync();
+        return session.SetGrant(extra, answer.Accepted ? ScreenGrant.On : ScreenGrant.Refused) ? NoContent() : StatusCode(StatusCodes.Status410Gone);
+    }
+
+    [HttpPost("{id}/audio")]
+    [RequestSizeLimit(64 * 1024)]
+    public async Task<IActionResult> Audio(Guid id, [FromHeader(Name = "X-Agent-Token")] string? token, CancellationToken cancellationToken)
+    {
+        if (await FindAsync(id, token) is not { } session) return NotFound();
+        if (!Request.IsPrivate()) return StatusCode(StatusCodes.Status403Forbidden);
+        using var body = new MemoryStream();
+        await Request.Body.CopyToAsync(body, cancellationToken);
+        if (body.Length == 0 || body.Length % 2 != 0) return BadRequest();
+        return session.PutAudio(body.ToArray()) ? NoContent() : StatusCode(StatusCodes.Status410Gone);
     }
 
     [HttpPost("{id}/end")]
@@ -126,6 +213,16 @@ public class AgentScreenController(ApplicationDbContext context, ScreenSessions 
             .Select(a => (Guid?)a.ComputerId)
             .FirstOrDefaultAsync();
     }
+}
+
+internal static class PrivateRequest
+{
+    /// <summary>
+    /// İstek şifreli mi geldi veya aynı bilgisayarda mı kaldı? Başlığı nginx yazar. Backend'e doğrudan
+    /// bağlanan biri uydurabilir, ama yalnızca kendi bağlantısının korumasından vazgeçmiş olur.
+    /// </summary>
+    public static bool IsPrivate(this HttpRequest request) =>
+        request.IsHttps || request.Headers["X-Forwarded-Proto"] == "https" || request.Host.Host is "localhost" or "127.0.0.1";
 }
 
 public record ScreenRequest(Guid ComputerId);

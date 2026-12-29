@@ -5,6 +5,7 @@ import { useData } from '../../hooks/useData';
 import { usePermissions } from '../../hooks/usePermissions';
 import { formatDateTime, timeAgo } from '../../lib/format';
 import { TICKET_STATUSES, ticketHost, ticketKind } from '../../lib/tickets';
+import { PriorityTag } from '../Status';
 import type { Ticket } from '../../services/types';
 
 const COLUMN_LIMIT = 40;
@@ -69,11 +70,11 @@ export const TicketBoard: React.FC<Props> = ({ items, changes, counts, onOpen })
                 >
                   <button type="button" className="ticket-open" onClick={() => onOpen(t.id)}>
                     <span className="ticket-kind">
-                      {t.type === 'Info' ? <AppstoreAddOutlined /> : <ToolOutlined />} {ticketKind(t)}
+                      {t.type === 'Info' ? <AppstoreAddOutlined /> : <ToolOutlined />} {ticketKind(t)} <PriorityTag ticket={t} />
                     </span>
                     <strong>{t.message}</strong>
                     <span className="ticket-meta">
-                      {ticketHost(t, computers.data ?? [])}
+                      {[ticketHost(t, computers.data ?? []), t.assignedTo].filter(Boolean).join(', ')}
                       <time title={formatDateTime(t.createdAt)}>{timeAgo(t.createdAt)}</time>
                     </span>
                   </button>

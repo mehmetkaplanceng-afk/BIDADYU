@@ -30,6 +30,7 @@ BIDADYU-Agent-SingleExe/
 
 # Gizli ayarlar
 .env
+certs/
 
 # Panelden yüklenen paketler
 src/backend/BIDADYUManagement.Api/wwwroot/storage/

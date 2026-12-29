@@ -36,7 +36,7 @@ const onOnlineChange = (listener: () => void) => {
 };
 
 export const MobileShell: React.FC = () => {
-  const { user, tickets, computers, deployments, packages, software, onLogout } = useData();
+  const { user, tickets, computers, deployments, packages, software, assets, stock, licenses, onLogout } = useData();
   const can = usePermissions();
   const { page: requested, params } = useRoute();
   const dark = useDark();
@@ -52,7 +52,7 @@ export const MobileShell: React.FC = () => {
   const job = params.get('takip');
 
   const { pull, refreshing, ready } = usePullToRefresh(main, () =>
-    Promise.all([tickets.reload(), computers.reload(), deployments.reload(), packages.reload(), software.reload()]),
+    Promise.all([tickets.reload(), computers.reload(), deployments.reload(), packages.reload(), software.reload(), assets.reload(), stock.reload(), licenses.reload()]),
   );
 
   useEffect(() => {

@@ -19,6 +19,7 @@ import { useData } from '../hooks/useData';
 import { usePermissions } from '../hooks/usePermissions';
 import { isRecent, jobSummary } from '../lib/deployments';
 import { byName, formatDateTime, formatOs, parseUtc, plainText, timeAgo } from '../lib/format';
+import { CATEGORIES, isLow, licenseProblem, warrantySoon } from '../lib/inventory';
 import { setPreferences, usePreferences } from '../lib/preferences';
 
 const DAYS = 14;
@@ -65,7 +66,7 @@ const Card: React.FC<{ title: string; link?: [string, string]; className?: strin
 );
 
 export const OverviewPage: React.FC = () => {
-  const { user, tickets, computers, deployments, packages, software, onChangeEmail } = useData();
+  const { user, tickets, computers, deployments, packages, software, assets, stock, licenses, onChangeEmail } = useData();
   const { canOperate, isSuperAdmin } = usePermissions();
   const { guideDone } = usePreferences();
   const config = useAuthConfig();
@@ -137,7 +138,14 @@ export const OverviewPage: React.FC = () => {
   const failed = tickets.failed || computers.failed || deployments.failed || packages.failed || software.failed;
   const loading = !failed && (tickets.loading || !all || !packages.data || (canOperate && !deployments.data));
   const openTickets = (tickets.all ?? []).filter((t) => t.status !== 'Completed').slice(0, 5);
-  const attention = pending.length + failedJobs.length + (emailNotSetUp ? 1 : 0) + (user.email ? 0 : 1);
+  const lowStock = (stock.data ?? []).filter(isLow);
+  const licenseIssues = (licenses.data ?? []).filter((l) => licenseProblem(l));
+  const warrantyCount = (assets.data ?? []).filter(warrantySoon).length;
+  const inventory = CATEGORIES.map((c) => ({ ...c, count: (assets.data ?? []).filter((a) => a.category === c.value && a.status !== 'Retired').length }))
+    .filter((c) => c.count > 0)
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 6);
+  const attention = lowStock.length + licenseIssues.length + warrantyCount + pending.length + failedJobs.length + (emailNotSetUp ? 1 : 0) + (user.email ? 0 : 1);
   const today = new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', weekday: 'long' });
 
   return (
@@ -146,7 +154,7 @@ export const OverviewPage: React.FC = () => {
       description={today}
       failed={failed}
       updatedAt={computers.updatedAt}
-      onRetry={() => [tickets, computers, deployments, packages, software].forEach((r) => void r.reload())}
+      onRetry={() => [tickets, computers, deployments, packages, software, assets, stock, licenses].forEach((r) => void r.reload())}
       actions={
         canOperate && (
           <>
@@ -221,6 +229,28 @@ export const OverviewPage: React.FC = () => {
                     <Button href={`#dagitimlar?takip=${job.id}`}>Nedenine bak</Button>
                   </li>
                 ))}
+                {lowStock.length > 0 && (
+                  <li>
+                    <Status tone="wait">Stok</Status>
+                    <a href="#stok?durum=az">
+                      {lowStock.length} malzeme alt sınırda veya bitti
+                      <small>{lowStock.slice(0, 3).map((s) => s.name).join(', ')}{lowStock.length > 3 && ` ve ${lowStock.length - 3} malzeme daha`}</small>
+                    </a>
+                  </li>
+                )}
+                {licenseIssues.slice(0, 3).map((l) => (
+                  <li key={l.id}>
+                    <Status tone="wait">Lisans</Status>
+                    <a href={`#lisanslar?ac=${l.id}`}>{l.name}<small>{licenseProblem(l)}</small></a>
+                  </li>
+                ))}
+                {licenseIssues.length > 3 && <li><a href="#lisanslar">Dikkat isteyen {licenseIssues.length - 3} lisans daha</a></li>}
+                {warrantyCount > 0 && (
+                  <li>
+                    <Status tone="wait">Garanti</Status>
+                    <a href="#envanter?garanti=yakin">{warrantyCount} demirbaşın garantisi 30 gün içinde bitiyor<small>Arızalı olanları garanti bitmeden servise gönderin</small></a>
+                  </li>
+                )}
                 {emailNotSetUp && (
                   <li>
                     <Status tone="wait">Ayar</Status>
@@ -321,6 +351,11 @@ export const OverviewPage: React.FC = () => {
           </div>
 
           <div className="grid-three">
+            {inventory.length > 0 && (
+              <Card title="Envanter" link={['Tümü', '#envanter']}>
+                <Bars unit="demirbaş" bars={inventory.map((c) => ({ key: c.value, label: c.label, value: c.count, href: `#envanter?kategori=${c.value}` }))} />
+              </Card>
+            )}
             {daysComplete && !!tickets.all?.length && (
               <Card title="Gelen talepler, son 14 gün">
                 <Columns days={days} unit="talep" />

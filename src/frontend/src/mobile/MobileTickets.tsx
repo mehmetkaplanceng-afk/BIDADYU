@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { Button, Input } from 'antd';
-import { AppstoreAddOutlined, SearchOutlined, ToolOutlined } from '@ant-design/icons';
+import { AppstoreAddOutlined, PlusOutlined, SearchOutlined, ToolOutlined } from '@ant-design/icons';
 import { Empty, LoadError, Loading } from '../components/Page';
-import { TicketStatus } from '../components/Status';
+import { PriorityTag, TicketStatus } from '../components/Status';
+import { NewTicket } from '../components/tickets/NewTicket';
 import { TicketPanel } from '../components/tickets/TicketPanel';
 import { useData } from '../hooks/useData';
 import { setRouteParams, useRoute } from '../hooks/useHash';
@@ -70,6 +71,7 @@ export const MobileTickets: React.FC = () => {
             </button>
           ))}
         </div>
+        {canOperate && <Button icon={<PlusOutlined />} onClick={() => setRouteParams({ yeni: '1' }, true)}>Talep kaydet</Button>}
         {failed && <LoadError updatedAt={updatedAt} onRetry={reload} />}
       </div>
 
@@ -89,7 +91,7 @@ export const MobileTickets: React.FC = () => {
             <span>
               <strong className="two-lines">{t.message}</strong>
               <small>{ticketKind(t)}{ticketHost(t, hosts) && `, ${ticketHost(t, hosts)}`}</small>
-              <small>{timeAgo(t.createdAt)}</small>
+              <small>{[timeAgo(t.createdAt), t.assignedTo].filter(Boolean).join(', ')} <PriorityTag ticket={t} /></small>
             </span>
           </button>
           <div className="m-item-foot">
@@ -105,6 +107,7 @@ export const MobileTickets: React.FC = () => {
       {visible.length > limit && <Button block onClick={() => setLimit(limit + PAGE_SIZE)}>Daha fazla göster ({visible.length - limit})</Button>}
       {visible.length <= limit && remaining > 0 && (all?.length ?? 0) < 1000 && <Button block onClick={loadMore}>Daha eski talepleri yükle</Button>}
 
+      <NewTicket />
       <TicketPanel ticket={all?.find((t) => t.id === params.get('ac'))} onClose={() => setRouteParams({ ac: null })} />
     </>
   );

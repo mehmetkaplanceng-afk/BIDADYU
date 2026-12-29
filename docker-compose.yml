@@ -32,6 +32,9 @@ services:
     container_name: bidadyu-frontend
     ports:
       - "5173:80"
+      - "5443:443" # Sertifika üretilince açılır, README'de "HTTPS" bölümüne bakın
+    volumes:
+      - ./certs/server:/etc/nginx/certs:ro
     depends_on:
       backend:
         condition: service_healthy

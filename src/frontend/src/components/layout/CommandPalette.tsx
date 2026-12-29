@@ -1,12 +1,13 @@
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from 'antd';
-import { BulbOutlined, ClockCircleOutlined, KeyOutlined, SearchOutlined, SendOutlined, UploadOutlined } from '@ant-design/icons';
+import { BulbOutlined, ClockCircleOutlined, KeyOutlined, PlusOutlined, SearchOutlined, SendOutlined, UploadOutlined } from '@ant-design/icons';
 import { useData } from '../../hooks/useData';
 import { usePermissions } from '../../hooks/usePermissions';
 import { matches, plainText } from '../../lib/format';
+import { categoryOf } from '../../lib/inventory';
 import { isDark, setPreferences } from '../../lib/preferences';
 import { recentItems } from '../../lib/recent';
-import { ComputerStatus, TicketStatus } from '../Status';
+import { AssetStatus, ComputerStatus, TicketStatus } from '../Status';
 import { Kbd, SoftwareIcon } from '../ui/bits';
 import { pagesFor } from './navigation';
 
@@ -39,7 +40,7 @@ export const CommandPalette: React.FC<{ open: boolean; onClose: () => void }> = 
 );
 
 const Palette: React.FC<{ onClose: () => void }> = ({ onClose }) => {
-  const { computers, software, packages, tickets, onChangePassword } = useData();
+  const { computers, software, packages, tickets, assets, stock, onChangePassword } = useData();
   const can = usePermissions();
   const [text, setText] = useState('');
   const query = useDeferredValue(text.trim());
@@ -53,6 +54,8 @@ const Palette: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         ? [
             { id: 'a:kur', group: 'Komutlar', title: 'Program kur', icon: <SendOutlined />, run: '#dagitimlar?yeni=1' },
             { id: 'a:yukle', group: 'Komutlar', title: 'Paket yükle', icon: <UploadOutlined />, run: '#paketler?yeni=1' },
+            { id: 'a:talep', group: 'Komutlar', title: 'Talep kaydet', icon: <PlusOutlined />, run: '#talepler?yeni=1' },
+            { id: 'a:demirbas', group: 'Komutlar', title: 'Demirbaş ekle', icon: <PlusOutlined />, run: '#envanter?yeni=1' },
           ]
         : []),
       {
@@ -81,6 +84,20 @@ const Palette: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           id: t.id, group: 'Destek talepleri', title: plainText(t.title), text: t.message,
           icon: pages.find((p) => p.id === 'p:talepler')?.icon, side: <TicketStatus status={t.status} />, run: `#talepler?ac=${t.id}`,
         })),
+      ...(assets.data ?? [])
+        .filter((a) => [a.name, a.tag, a.serialNumber, a.assignedTo, a.ipAddress].some((text) => matches(text, query)))
+        .slice(0, LIMIT)
+        .map((a) => ({
+          id: a.id, group: 'Demirbaşlar', title: a.name, text: [a.tag, a.assignedTo, a.location].filter(Boolean).join(', ') || undefined,
+          icon: categoryOf(a.category).icon, side: <AssetStatus status={a.status} />, run: `#envanter?ac=${a.id}`,
+        })),
+      ...(stock.data ?? [])
+        .filter((s) => matches(s.name, query) || matches(s.usedWith, query))
+        .slice(0, LIMIT)
+        .map((s) => ({
+          id: s.id, group: 'Sarf malzemeler', title: s.name, text: `${s.quantity} ${s.unit}`,
+          icon: pages.find((p) => p.id === 'p:stok')?.icon, run: `#stok?ac=${s.id}`,
+        })),
       ...(software.data ?? [])
         .filter((s) => matches(s.name, query) || matches(s.publisher, query))
         .slice(0, LIMIT)
@@ -97,7 +114,7 @@ const Palette: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         })),
     ];
     return [...found, ...[...actions, ...pages].filter((c) => matches(c.title, query))];
-  }, [query, can, computers.data, software.data, packages.data, tickets.all, onChangePassword]);
+  }, [query, can, computers.data, software.data, packages.data, tickets.all, assets.data, stock.data, onChangePassword]);
 
   const selected = Math.min(index, commands.length - 1);
 
@@ -132,8 +149,8 @@ const Palette: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           aria-expanded="true"
           aria-controls="palette-list"
           aria-activedescendant={commands[selected] ? `palette-${selected}` : undefined}
-          aria-label="Bilgisayar, talep, yazılım veya komut ara"
-          placeholder="Bilgisayar, IP, talep, yazılım veya komut"
+          aria-label="Bilgisayar, demirbaş, talep, yazılım veya komut ara"
+          placeholder="Bilgisayar, demirbaş, talep, yazılım veya komut"
           value={text}
           onChange={(e) => {
             setText(e.target.value);

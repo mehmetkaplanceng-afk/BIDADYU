@@ -15,4 +15,6 @@ public class Notification : BaseEntity
     public bool IsRead { get; set; } = false;
     public DateTime? ReadAt { get; set; }
     public string Status { get; set; } = "Pending"; // Pending, InProgress, Completed
+    public string Priority { get; set; } = "Normal"; // Low, Normal, High, Urgent
+    public Guid? AssignedToId { get; set; }
 }

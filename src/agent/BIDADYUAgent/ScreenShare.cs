@@ -9,7 +9,7 @@ using Microsoft.Extensions.Options;
 namespace BIDADYUAgent;
 
 /// <summary>
-/// Bilgi İşlem'in ekran izleme isteğini bekler. Kullanıcı izin vermeden hiçbir görüntü alınmaz;
+/// Bilgi İşlem'in uzaktan destek isteğini bekler. Kullanıcı izin vermeden hiçbir görüntü alınmaz;
 /// izleme sürerken ekranda uyarı çubuğu durur ve kullanıcı istediği an kesebilir.
 /// </summary>
 public sealed class ScreenShare(ILogger<ScreenShare> logger, IHttpClientFactory clients, IOptions<AppSettings> options) : BackgroundService
@@ -56,7 +56,7 @@ public sealed class ScreenShare(ILogger<ScreenShare> logger, IHttpClientFactory 
     private async Task HandleAsync(ScreenRequest request, CancellationToken stoppingToken)
     {
         logger.LogInformation("{Name} ekranı izlemek istiyor.", request.RequestedBy);
-        var accepted = await ScreenPrompt.AskAsync(request.RequestedBy);
+        var accepted = await ScreenPrompt.AskAsync(PromptKind.View, request.RequestedBy, stoppingToken);
         using (var answer = await SendAsync(HttpMethod.Post, $"{request.Id}/answer", JsonContent.Create(new { accepted }), stoppingToken))
         {
             if (!accepted || !answer.IsSuccessStatusCode) return;
@@ -66,7 +66,15 @@ public sealed class ScreenShare(ILogger<ScreenShare> logger, IHttpClientFactory 
         using var banner = ScreenBanner.Show(request.RequestedBy, stop.Cancel);
         try
         {
-            await StreamAsync(request.Id, stop.Token);
+            // Görüntü bitince (izleyen kapattı veya bağlantı koptu) kontrol ve ses de biter
+            using var extras = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
+            var control = ExtrasAsync(request, banner, extras.Token);
+            try { await StreamAsync(request.Id, stop.Token); }
+            finally
+            {
+                extras.Cancel();
+                await control;
+            }
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested)
         {
@@ -92,9 +100,135 @@ public sealed class ScreenShare(ILogger<ScreenShare> logger, IHttpClientFactory 
             last = hash;
 
             using var content = new ByteArrayContent(changed ? frame! : []);
-            using var response = await SendAsync(HttpMethod.Post, $"{id}/frame?blocked={(frame == null ? "true" : "false")}", content, cancellationToken);
+            using var response = await SendAsync(HttpMethod.Post, $"{id}/frame?blocked={(frame == null ? "true" : "false")}&screens={Screen.AllScreens.Length}", content, cancellationToken);
             if (!response.IsSuccessStatusCode) return; // izleyen kapattı
             await Task.Delay(changed ? 100 : 300, cancellationToken);
+        }
+    }
+
+    private sealed record Extras(int Version, string Control, string Audio, InputEvent[] Events);
+
+    /// <summary>
+    /// Fare, klavye ve ses isteklerini dinler. Her biri için kullanıcıya ayrıca sorulur ve
+    /// izin, kırmızı çubuktan geri alınabilir.
+    /// </summary>
+    private async Task ExtrasAsync(ScreenRequest request, ScreenBanner.Remote banner, CancellationToken cancellationToken)
+    {
+        var isPrivate = ServerTrust.IsPrivate(_settings.ServerUrl);
+        if (!isPrivate) logger.LogInformation("Bağlantı şifresiz; fare, klavye ve ses kapalı.");
+        using var input = new RemoteInput();
+        CancellationTokenSource? sound = null;
+        Task? controlPrompt = null, audioPrompt = null;
+        var version = -1;
+        // Bu bilgisayardaki karar sunucunun sözünden önce gelir: burada izin verilmediyse olay uygulanmaz
+        bool controlAllowed = false, audioAllowed = false;
+
+        async Task Ask(PromptKind kind, string name)
+        {
+            var accepted = await ScreenPrompt.AskAsync(kind, request.RequestedBy, cancellationToken);
+            if (kind == PromptKind.Control) controlAllowed = accepted;
+            else audioAllowed = accepted;
+            (await SendAsync(HttpMethod.Post, $"{request.Id}/grant/{name}", JsonContent.Create(new { accepted }), cancellationToken)).Dispose();
+        }
+
+        void Revoke(PromptKind kind)
+        {
+            if (kind == PromptKind.Control) controlAllowed = false;
+            else audioAllowed = false;
+            _ = Tell(kind == PromptKind.Control ? "control" : "audio");
+        }
+
+        async Task Tell(string name)
+        {
+            try { (await SendAsync(HttpMethod.Post, $"{request.Id}/grant/{name}", JsonContent.Create(new { accepted = false }), cancellationToken)).Dispose(); }
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException) { }
+        }
+
+        banner.Revoke = Revoke;
+        try
+        {
+            while (true)
+            {
+                Extras? extras;
+                try
+                {
+                    using var response = await SendAsync(HttpMethod.Get, $"{request.Id}/extras?version={version}", null, cancellationToken);
+                    if (!response.IsSuccessStatusCode) return; // oturum bitti
+                    extras = await response.Content.ReadFromJsonAsync<Extras>(cancellationToken);
+                }
+                catch (HttpRequestException)
+                {
+                    await Task.Delay(1000, cancellationToken);
+                    continue;
+                }
+                if (extras == null) return;
+                version = extras.Version;
+
+                if (isPrivate)
+                {
+                    if (extras.Control == "Requested" && controlPrompt is not { IsCompleted: false }) controlPrompt = Ask(PromptKind.Control, "control");
+                    if (extras.Audio == "Requested" && audioPrompt is not { IsCompleted: false }) audioPrompt = Ask(PromptKind.Audio, "audio");
+                }
+
+                // İzin kapandıysa burada da kapanır; yeniden açılması için kullanıcıya yeniden sorulur
+                if (extras.Control is "Off" or "Refused") controlAllowed = false;
+                if (extras.Audio is "Off" or "Refused") audioAllowed = false;
+
+                var controlling = controlAllowed && extras.Control == "On";
+                var listening = audioAllowed && extras.Audio == "On";
+                banner.Update(controlling, listening);
+                if (controlling)
+                {
+                    foreach (var e in extras.Events)
+                    {
+                        if (!controlAllowed) break;
+                        input.Apply(e);
+                    }
+                }
+                else
+                {
+                    input.Release();
+                }
+
+                if (listening && sound == null)
+                {
+                    sound = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    _ = SendAudioAsync(request.Id, () => audioAllowed, sound.Token);
+                }
+                else if (!listening && sound != null)
+                {
+                    sound.Cancel();
+                    sound = null;
+                }
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning("Fare, klavye ve ses bağlantısı kapandı: {Message}", ex.Message);
+        }
+        finally
+        {
+            sound?.Cancel();
+        }
+    }
+
+    private async Task SendAudioAsync(Guid id, Func<bool> allowed, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await foreach (var chunk in SystemAudio.Start(cancellationToken).ReadAllAsync(cancellationToken))
+            {
+                if (!allowed()) return;
+                using var content = new ByteArrayContent(chunk);
+                try { (await SendAsync(HttpMethod.Post, $"{id}/audio", content, cancellationToken)).Dispose(); }
+                catch (HttpRequestException) { } // bir parça kaybolur, sonraki denenir
+            }
+        }
+        catch (OperationCanceledException)
+        {
         }
     }
 
@@ -109,6 +243,9 @@ public sealed class ScreenShare(ILogger<ScreenShare> logger, IHttpClientFactory 
 internal static class ScreenCapture
 {
     private const int MaxWidth = 1600;
+    /// <summary>Son görüntünün alındığı ekran; uzaktan tıklamalar buna göre yerleştirilir</summary>
+    public static Rectangle Area { get; private set; }
+
     private static readonly ImageCodecInfo Jpeg = ImageCodecInfo.GetImageEncoders().First(c => c.FormatID == ImageFormat.Jpeg.Guid);
 
     /// <summary>Farenin bulunduğu ekranın JPEG görüntüsü; ekran kilitliyken veya izin penceresi açıkken null.</summary>
@@ -116,7 +253,7 @@ internal static class ScreenCapture
     {
         try
         {
-            var area = Screen.FromPoint(Cursor.Position).Bounds;
+            var area = Area = Screen.FromPoint(Cursor.Position).Bounds;
             using var full = new Bitmap(area.Width, area.Height, PixelFormat.Format24bppRgb);
             using (var g = Graphics.FromImage(full))
             {

@@ -50,6 +50,17 @@ export const useTickets = () => {
           setMoving(({ [ticket.id]: _, ...rest }) => rest);
         }
       },
+      /** Verilmeyen alan olduğu gibi kalır */
+      update: async (ticket: Ticket, changes: Partial<Pick<Ticket, 'priority' | 'assignedToId'>>) => {
+        try {
+          await api.put(`/Notifications/${ticket.id}`, { priority: ticket.priority, assignedToId: ticket.assignedToId, ...changes });
+          await reload();
+          return true;
+        } catch (err) {
+          message.error(errorText(err, 'Talep güncellenemedi.'));
+          return false;
+        }
+      },
       remove: async (ticket: Ticket) => {
         try {
           await api.delete(`/Notifications/${ticket.id}`);

@@ -14,6 +14,11 @@ public class Computer : SoftDeletableEntity
     public string? CpuInfo { get; set; }
     public int? RamGb { get; set; }
     public string? DiskInfo { get; set; }
+    public string? Manufacturer { get; set; }
+    public string? Model { get; set; }
+    public string? SerialNumber { get; set; }
+    /// <summary>Kurulu yazıcılar, satır satır</summary>
+    public string? Printers { get; set; }
     public string? Location { get; set; }
     public string? Department { get; set; }
     public string? Notes { get; set; }
