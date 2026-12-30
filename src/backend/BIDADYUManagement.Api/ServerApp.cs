@@ -99,6 +99,7 @@ public static class ServerApp
 
         // 4. Giriş güvenliği. CORS bilerek kapalı: panel API'ye aynı adres üzerinden erişir.
         builder.Services.AddMemoryCache();
+        builder.Services.AddSingleton<AgentPackages>();
         builder.Services.TryAddSingleton(new ServerMove()); // taşımayı yalnızca BİDADYU Sunucu uygulaması açar
         builder.Services.AddSingleton<LoginThrottle>();
         builder.Services.AddSingleton<ScreenSessions>();

@@ -15,6 +15,7 @@ internal sealed class ServerForm : Form
     private readonly SendButton _main = new();
     private readonly StatusList _status = new();
     private readonly Label _result = new();
+    private readonly BackupStore _backups;
     private readonly Button _copy, _backup, _package, _restart, _empty;
     private readonly CheckBox _autoStart = new();
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 10000 };
@@ -34,7 +35,8 @@ internal sealed class ServerForm : Form
         _notify = notify;
         _certificate = ServerAddress.ReadCertificate(server.Certs);
         _copy = Secondary("Adresi kopyala", CopyAddress);
-        _backup = Secondary("Veritabanını yedekle", () => _ = RunAsync("Yedek alınıyor", BackupAsync));
+        _backups = new BackupStore(server);
+        _backup = Secondary("Şimdi yedekle", () => { if (IsServer) _ = RunAsync("Yedek alınıyor", BackupAsync); else Restore(); });
         _package = Secondary("Agent zip'i hazırla", () => _ = RunAsync("Zip hazırlanıyor", PackageAsync));
         _restart = Secondary("Yeniden başlat", () => { if (IsServer) Restart(); else MoveHere(); });
         _empty = Secondary("Boş sunucu kur", CreateEmpty);
@@ -63,9 +65,7 @@ internal sealed class ServerForm : Form
     /// <summary>Aynı kökü kullanan ikinci bir sunucu varsa kayıtlar ikiye bölünür.</summary>
     private async Task WarnAboutTwinAsync()
     {
-        using var root = new System.Security.Cryptography.X509Certificates.X509Certificate2(Path.Combine(_server.Certs, LocalServer.RootCertificate));
-        var id = ServerDiscovery.RootId(root.RawData);
-        if ((await _server.FindOthersAsync()).FirstOrDefault(found => found.Root == id) is not { } twin) return;
+        if (await _server.FindTwinAsync(_server.Certs) is not { } twin) return;
         var text = $"Ağda aynı kayıtlarla ikinci bir sunucu çalışıyor: {twin.Name}. Birini durdurun, yoksa kayıtlar ikiye bölünür.";
         ShowResult(text, Palette.Bad);
         _notify("İki sunucu çalışıyor", text, ToolTipIcon.Warning);
@@ -206,6 +206,7 @@ internal sealed class ServerForm : Form
                 _notify("Sunucu taşındı", $"Yeni adres: {moved}", ToolTipIcon.Info);
             }
             ShowState();
+            if (state.Ready && _server.Move.Active) _ = BackupDailyAsync();
 
             var key = $"{ServerAddress.Name} {_ip}";
             if (state.Ready && _server.Move.Active && sameIp && _failedRenewal != key && _certificate.NeedsRenewal(ServerAddress.Name, ip))
@@ -271,7 +272,7 @@ internal sealed class ServerForm : Form
             new("HTTPS sertifikası", !_certificate.Exists ? "Kurulumda üretilir" : _certificate.HasRoot ? $"{_certificate.EndsOn:dd.MM.yyyy} tarihine kadar" : "Kök anahtar (ca.key) bulunamadı", _certificate.Exists ? _certificate.HasRoot : null),
             new("Panel adresi", PanelAddress, null),
             new("Güncel IP", _ip ?? "Ağ bağlı değil", null),
-            new("Veri klasörü", _server.Options.Root, null),
+            new("Son yedek", _backups.Last is { } last ? $"{last:dd.MM.yyyy HH.mm}" : "Henüz yok", null),
         ]);
         SetButtons();
     }
@@ -279,7 +280,9 @@ internal sealed class ServerForm : Form
     private void SetButtons()
     {
         var installed = _server.Installed;
-        _backup.Enabled = _package.Enabled = !_busy && IsServer;
+        _package.Enabled = !_busy && IsServer;
+        _backup.Enabled = !_busy && _found is null;
+        _backup.Text = IsServer ? "Şimdi yedekle" : "Yedekten kur";
         _restart.Enabled = !_busy;
         _restart.Text = IsServer ? "Yeniden başlat" : installed ? "Sunucuyu geri taşı" : "Sunucuyu buraya taşı";
         _empty.Visible = !installed && _found is null && DockerImport.DockerInstalled;
@@ -289,9 +292,62 @@ internal sealed class ServerForm : Form
 
     private async Task<string> BackupAsync()
     {
-        var file = await Task.Run(_server.Backup);
+        var file = await Task.Run(() => _backups.Create("yedek"));
         ShowInFolder(file);
-        return $"Yedek alındı: {Path.GetFileName(file)}. İçinde kullanıcı kayıtları var, paylaşmayın.";
+        return $"Yedek alındı: {Path.GetFileName(file)}. Kayıtları ve kök anahtarı içerir, paylaşmayın.";
+    }
+
+    private bool _backingUp;
+
+    private async Task BackupDailyAsync()
+    {
+        if (_backingUp) return;
+        _backingUp = true;
+        try { await _backups.RunDailyAsync(); }
+        catch (Exception ex)
+        {
+            var message = ex is ServerException ? ex.Message : "Otomatik yedek alınamadı: " + ex.Message;
+            ShowResult(message, Palette.Bad);
+            _notify("Yedekleme sorunu", message, ToolTipIcon.Warning);
+        }
+        finally { _backingUp = false; }
+    }
+
+    private void Restore()
+    {
+        using var picker = new OpenFileDialog { Title = "BİDADYU yedeğini seçin", Filter = "BİDADYU yedeği (*.zip)|*.zip" };
+        if (Directory.Exists(_server.Options.Backups)) picker.InitialDirectory = _server.Options.Backups;
+        if (picker.ShowDialog(this) != DialogResult.OK) return;
+        RestoreFrom(picker.FileName);
+    }
+
+    private void RestoreFrom(string file)
+    {
+        var text = $"{Path.GetFileName(file)}\n\nBu bilgisayar, yedeğin alındığı andaki kayıtlarla sunucu olur. Sonradan eklenen kayıtlar ve yüklenen kurulum paketleri yedekte bulunmaz.\n\nYalnızca eski sunucu kalıcı olarak kapandıysa devam edin.";
+        if (MessageBox.Show(this, text, "Sunucu yedekten kurulsun mu?", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
+        _ = RunAsync("Yedek açılıyor", async () =>
+        {
+            await _backups.RestoreAsync(file, Progress);
+            _wasMoved = false;
+            return "Sunucu yedekten kuruldu. Kurulum paketlerini panelden yeniden yükleyin.";
+        });
+    }
+
+    /// <summary>Otomatik yedeklerin ayrıca kopyalanacağı klasörü seçtirir veya kaldırır.</summary>
+    public void ChooseSecondFolder()
+    {
+        if (!IsServer) return;
+        if (_backups.SecondFolder is { } current
+            && MessageBox.Show(this, $"Otomatik yedekler şuraya da kopyalanıyor:\n{current}\n\nKopyalama durdurulsun mu? Var olan yedekler silinmez.", "İkinci yedek klasörü", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes)
+        {
+            _backups.SecondFolder = null;
+            ShowResult("İkinci klasöre kopyalama durduruldu.", Palette.Ok);
+            return;
+        }
+        using var picker = new FolderBrowserDialog { UseDescriptionForTitle = true, Description = "Başka bir disk veya ağ klasörü seçin. Yedek kök anahtarı da içerir; klasörü yalnızca yöneticiler okuyabilmeli." };
+        if (picker.ShowDialog(this) != DialogResult.OK) return;
+        _backups.SecondFolder = picker.SelectedPath;
+        ShowResult("Bundan sonraki otomatik yedekler bu klasöre de kopyalanacak.", Palette.Ok);
     }
 
     private async Task<string> PackageAsync()

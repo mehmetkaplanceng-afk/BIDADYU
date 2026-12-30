@@ -1,6 +1,8 @@
+using BIDADYUManagement.Api.Security;
 using BIDADYUManagement.Domain.Entities.Computers;
 using BIDADYUManagement.Domain.Enums;
 using BIDADYUManagement.Infrastructure.Data;
+using BIDADYUManagement.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -96,7 +98,9 @@ public class AgentController : ControllerBase
 
     [HttpPost("heartbeat")]
     [AllowAnonymous] // Will use custom token auth in a real scenario (via middleware)
-    public async Task<IActionResult> Heartbeat([FromHeader(Name = "X-Agent-Token")] string token, [FromBody] AgentHeartbeatRequest request)
+    public async Task<IActionResult> Heartbeat(
+        [FromHeader(Name = "X-Agent-Token")] string token, [FromBody] AgentHeartbeatRequest request,
+        [FromServices] SettingsStore settings, [FromServices] AgentPackages packages)
     {
         if (string.IsNullOrEmpty(token)) return Unauthorized();
 
@@ -158,7 +162,9 @@ public class AgentController : ControllerBase
 
         await _context.SaveChangesAsync();
 
-        return Ok(new { Jobs = pendingJobs });
+        // 1.6.0 öncesi agent'lar bu alanı yok sayar
+        var update = packages.OfferFor(await settings.GetAsync<AgentReleaseSettings>(), agent.ComputerId, agent.AgentVersion);
+        return Ok(new { Jobs = pendingJobs, Update = update == null ? null : new { update.Version, update.Sha256, update.Size } });
     }
 
     [HttpPost("inventory")]

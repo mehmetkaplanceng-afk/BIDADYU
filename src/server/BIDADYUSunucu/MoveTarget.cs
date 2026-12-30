@@ -58,8 +58,9 @@ internal sealed class MoveTarget : IDisposable
 
         options.ProtectRoot();
         var staging = Path.Combine(options.Root, "tasima-" + Guid.NewGuid().ToString("N")[..8]);
-        string archive = staging + ".zip", previous = Path.Combine(options.Root, $"sunucu-eski-{DateTime.Now:yyyy-MM-dd-HHmmss}");
-        bool taken = false, setAside = false, moved = false;
+        var archive = staging + ".zip";
+        var taken = false;
+        Func<Task>? undo = null;
         try
         {
             using (var response = await SendAsync("/al", "", TimeSpan.FromMinutes(3)))
@@ -79,15 +80,7 @@ internal sealed class MoveTarget : IDisposable
             });
 
             progress("Sunucu başlatılıyor");
-            await _server.StopAsync();
-            if (Directory.Exists(options.Data)) // daha önce buradan taşınmıştı; eski kayıtlar kenara alınır
-            {
-                Directory.Move(options.Data, previous);
-                setAside = true;
-            }
-            Directory.Move(staging, options.Data);
-            moved = true;
-            await _server.StartAsync(announce: false);
+            undo = await _server.InstallAsync(staging, announce: false);
 
             progress("Eski sunucu kapatılıyor");
             if (!await ConfirmAsync() && !oldStopped()) throw new ServerException("Taşıma iptal edildi. Eski sunucu en geç 10 dakika içinde yeniden çalışır; beklemeden açmak için orada \"Yeniden başlat\" düğmesine basın.");
@@ -96,9 +89,7 @@ internal sealed class MoveTarget : IDisposable
         catch
         {
             progress("Taşıma geri alınıyor");
-            await _server.StopAsync();
-            if (moved) Directory.Move(options.Data, staging);
-            if (setAside) Directory.Move(previous, options.Data);
+            if (undo != null) await undo();
             if (taken)
                 try { (await SendAsync("/vazgec", "", TimeSpan.FromSeconds(10))).Dispose(); }
                 catch (ServerException) { } // haber alamazsa kendisi 10 dakikada devam eder
@@ -108,7 +99,6 @@ internal sealed class MoveTarget : IDisposable
                 if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true); // bu işlemin oluşturduğu kopya
             }
             catch (IOException) { }
-            if (setAside) await _server.StartAsync();
             throw;
         }
     }

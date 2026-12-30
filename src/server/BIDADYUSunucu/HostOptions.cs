@@ -26,6 +26,7 @@ internal sealed record HostOptions(string Root, int Shift)
 
     /// <summary>Sunucunun bütün verisi: veritabanı, paketler, ayarlar ve sertifikalar</summary>
     public string Data => Path.Combine(Root, "sunucu");
+    /// <summary>Taşınınca ve yedekten kurulunca da yerinde kalır</summary>
     public string Backups => Path.Combine(Root, "yedekler");
     public string Logs => Path.Combine(Root, "gunluk");
 

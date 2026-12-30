@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.IO.Compression;
 using System.Net;
 using System.Net.NetworkInformation;
@@ -37,6 +36,7 @@ internal sealed class LocalServer
     private readonly HostOptions options;
     private readonly ServerMove _codes = new(available: true);
     private CancellationTokenSource? _answering;
+    private Task _preparing = Task.CompletedTask;
 
     public LocalServer(HostOptions options)
     {
@@ -91,6 +91,7 @@ internal sealed class LocalServer
             Announce = announce;
             _answering = new CancellationTokenSource();
             _ = AnswerSearchesAsync(_answering.Token);
+            _preparing = Task.Run(PrepareAgent);
         }
         catch
         {
@@ -102,6 +103,7 @@ internal sealed class LocalServer
     public async Task StopAsync()
     {
         _answering?.Cancel();
+        await _preparing.ConfigureAwait(false); // veri klasöründe açık dosya kalmasın
         if (_app is not { } app) return;
         _app = null;
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(8));
@@ -109,6 +111,12 @@ internal sealed class LocalServer
         await app.DisposeAsync().ConfigureAwait(false);
         SqliteConnection.ClearAllPools(); // veritabanı dosyası bırakılsın
         await Log.CloseAndFlushAsync().ConfigureAwait(false);
+    }
+
+    private void PrepareAgent()
+    {
+        try { AgentStaging.Prepare(options.Data); }
+        catch (Exception ex) { Log.Warning(ex, "Agent güncellemesi hazırlanamadı."); }
     }
 
     private async Task AnswerSearchesAsync(CancellationToken stop)
@@ -199,15 +207,55 @@ internal sealed class LocalServer
         _certificate = CertificateAuthority.LoadServer(Certs); // eskisi süren bağlantılarda kullanılabilir, bu yüzden kapatılmaz
     }
 
-    /// <summary>Sunucu çalışırken doğrulanmış bir kopya alır; dosya yolunu döndürür.</summary>
-    public string Backup()
+    /// <summary>Veritabanı dışında sunucuyu yeniden kurmak için gerekenler. Sunucu sertifikasının anahtarı girmez, yenisi üretilir.</summary>
+    public IEnumerable<(string Path, string Name)> CoreFiles() =>
+        new[] { "ayarlar.json", "certs/ca.key", "certs/" + RootCertificate, "certs/server/server.crt" }.Select(name => (Path.Combine(options.Data, name), name));
+
+    /// <summary>
+    /// Hazır klasörü sunucu verisi yapar ve başlatır. Buradaki önceki kayıtlar silinmez, kenara alınır.
+    /// Dönen işlev kurulumu geri alır; hata olursa kendiliğinden geri alınır.
+    /// </summary>
+    public async Task<Func<Task>> InstallAsync(string staging, bool announce = true)
     {
-        Directory.CreateDirectory(options.Backups);
-        var target = Path.Combine(options.Backups, $"bidadyu-{DateTime.Now:yyyy-MM-dd-HHmmss}.db");
-        var temporary = target + ".tmp";
-        CopyDatabase(temporary);
-        File.Move(temporary, target);
-        return target;
+        var previous = Path.Combine(options.Root, $"sunucu-eski-{DateTime.Now:yyyy-MM-dd-HHmmss}");
+        bool setAside = false, moved = false;
+        async Task Undo()
+        {
+            await StopAsync();
+            if (moved) Directory.Move(options.Data, staging);
+            moved = false;
+            if (!setAside) return;
+            Directory.Move(previous, options.Data);
+            setAside = false;
+            await StartAsync();
+        }
+
+        try
+        {
+            await StopAsync();
+            if (Directory.Exists(options.Data))
+            {
+                Directory.Move(options.Data, previous);
+                setAside = true;
+            }
+            Directory.Move(staging, options.Data);
+            moved = true;
+            await StartAsync(announce: announce);
+            return Undo;
+        }
+        catch
+        {
+            await Undo();
+            throw;
+        }
+    }
+
+    /// <summary>Aynı kök sertifikayı kullanan, yani aynı kayıtlara sahip başka bir sunucu çalışıyor mu?</summary>
+    public async Task<FoundServer?> FindTwinAsync(string certs)
+    {
+        using var root = new X509Certificate2(Path.Combine(certs, RootCertificate));
+        var id = ServerDiscovery.RootId(root.RawData);
+        return (await FindOthersAsync()).FirstOrDefault(found => found.Root == id);
     }
 
     /// <summary>Çalışan veritabanının tutarlı ve doğrulanmış kopyasını yazar.</summary>
@@ -251,11 +299,8 @@ internal sealed class LocalServer
     /// <summary>Diğer bilgisayarlara verilecek zip. Bu bilgisayarın kimliği (agentSettings.json) hiçbir zaman eklenmez.</summary>
     public string CreateAgentZip(string address)
     {
-        var folder = new[] { AppContext.BaseDirectory, Path.Combine(AppContext.BaseDirectory, "..", "BIDADYU-Agent-LAN-Package") }
-            .FirstOrDefault(f => File.Exists(Path.Combine(f, "BIDADYUAgent.exe")))
-            ?? throw new ServerException("BIDADYUAgent.exe bulunamadı. Bu uygulamayla aynı klasöre koyun.");
-        var agent = Path.GetFullPath(Path.Combine(folder, "BIDADYUAgent.exe"));
-        var version = FileVersionInfo.GetVersionInfo(agent).ProductVersion?.Split('+')[0] ?? "yeni";
+        var agent = AgentStaging.Find() ?? throw new ServerException("BIDADYUAgent.exe bulunamadı. Bu uygulamayla aynı klasöre koyun.");
+        var version = AgentStaging.VersionOf(agent);
         var zipPath = Path.Combine(Path.GetDirectoryName(agent)!, $"BIDADYU-Agent-{version}.zip");
         var temporary = zipPath + ".tmp";
         using (var zip = new ZipArchive(File.Create(temporary), ZipArchiveMode.Create))

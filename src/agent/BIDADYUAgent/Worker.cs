@@ -16,15 +16,20 @@ public class Worker : BackgroundService
     private readonly HttpClient _httpClient;
     private AppSettings _appSettings;
     private readonly ServerLocator _locator;
+    private readonly Updater _updater;
+    private readonly IHostApplicationLifetime _lifetime;
+    private UpdateOffer? _offer;
     private int _failures;
     private readonly string _settingsPath = Path.Combine(AppContext.BaseDirectory, "agentSettings.json");
     private readonly string _tempDownloadDir = @"C:\ProgramData\BIDADYU\Downloads";
 
-    public Worker(ILogger<Worker> logger, HttpClient httpClient, IOptions<AppSettings> options)
+    public Worker(ILogger<Worker> logger, HttpClient httpClient, IOptions<AppSettings> options, IHostApplicationLifetime lifetime)
     {
         _logger = logger;
         _httpClient = httpClient;
         _appSettings = options.Value;
+        _lifetime = lifetime;
+        _updater = new Updater(logger);
         _locator = new ServerLocator(new HttpClient(ServerTrust.CreateHandler(onlyOwnRoot: true)));
 
         if (!Directory.Exists(_tempDownloadDir))
@@ -52,6 +57,16 @@ public class Worker : BackgroundService
 
             // Tek seferlik kopmada değil, yarım dakika ulaşılamayınca aranır
             if (_failures >= 3) UseServer(await _locator.SearchAsync(_appSettings.ServerUrl));
+
+            if (_offer is { } offer)
+            {
+                _offer = null;
+                if (await _updater.TryAsync(offer, _appSettings, stoppingToken))
+                {
+                    _lifetime.StopApplication(); // yeni sürüm devraldı
+                    return;
+                }
+            }
 
             await Task.Delay(10000, stoppingToken); // 10 saniyede bir kontrol et
         }
@@ -131,6 +146,7 @@ public class Worker : BackgroundService
         if (response.StatusCode != HttpStatusCode.ServiceUnavailable)
         {
             _failures = 0;
+            _updater.ConfirmRunning();
             return;
         }
         _failures++;
@@ -235,6 +251,7 @@ public class Worker : BackgroundService
             if (response.IsSuccessStatusCode)
             {
                 var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+                _offer = result.TryGetProperty("update", out var update) ? update.Deserialize<UpdateOffer>(JsonOptions) : null;
                 if (result.TryGetProperty("jobs", out var jobsArray))
                 {
                     foreach (var job in jobsArray.EnumerateArray())

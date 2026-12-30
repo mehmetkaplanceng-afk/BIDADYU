@@ -2,12 +2,14 @@ using BIDADYUAgent;
 using System.Runtime.InteropServices;
 using Microsoft.Extensions.Options;
 
+var updating = args.Contains(Updater.Argument); // eski kopya, bu kopya çalışana kadar açık kalır
+
 // Aynı oturumda tek kopya çalışır; ikinci kez açılınca çalışan kopyanın penceresi öne gelir
 EventWaitHandle showSignal;
 try
 {
     showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\BIDADYUAgent", out var isFirst);
-    if (!isFirst)
+    if (!isFirst && !updating)
     {
         AllowSetForegroundWindow(-1);
         showSignal.Set();
@@ -112,10 +114,12 @@ var trayThread = new Thread(() =>
         OpenMainWindow();
     };
 
-    OpenMainWindow();
+    if (!updating) OpenMainWindow();
+    else _ = supportForm.Handle;
     var ui = new WindowsFormsSynchronizationContext();
     ThreadPool.RegisterWaitForSingleObject(showSignal, (_, _) => ui.Post(_ => OpenMainWindow(), null), null, Timeout.Infinite, executeOnlyOnce: false);
-    trayIcon.ShowBalloonTip(2000, "BİDADYU Agent çalışıyor",
+    host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping.Register(() => trayIcon.Visible = false);
+    if (!updating) trayIcon.ShowBalloonTip(2000, "BİDADYU Agent çalışıyor",
         "Arıza bildirmek veya program istemek için saatin yanındaki simgeye çift tıklayın.", ToolTipIcon.Info);
 
     Application.Run(); // WinForms mesaj döngüsü

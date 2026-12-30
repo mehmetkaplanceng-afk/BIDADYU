@@ -53,11 +53,20 @@ dotnet publish src/server/BIDADYUSunucu -c Release -r win-x64 --self-contained t
 
 - **İlk açılış:** Docker'daki sunucuyu aktarır veya boş sunucu kurar. Kurumda yalnızca bir sunucu çalışmalıdır.
 - **Aktarma:** Kayıtlar, paketler, oturum anahtarı ve `certs/` kopyalanır. Docker'daki veriler silinmez, sunucu yalnızca durdurulur. Aktarma tamamlanmazsa yeniden başlatılır.
-- **Veriler:** `C:\ProgramData\BIDADYU Sunucu` klasöründedir; sunucuyu kuran kullanıcı ve yöneticiler dışında kimse okuyamaz. `sunucu\certs\ca.key` dosyasını yedekleyin, kaybolursa bütün agent'lara yeni zip dağıtmak gerekir.
+- **Veriler:** `C:\ProgramData\BIDADYU Sunucu` klasöründedir; sunucuyu kuran kullanıcı ve yöneticiler dışında kimse okuyamaz.
 - **Kapılar:** 5443 (HTTPS), 5173 (HTTP) 5000 (HTTPS kullanmayan agent'lar) ve UDP 5444 (ağda bulma). İlk açılışta Windows Güvenlik Duvarı sorarsa kullandığınız ağ türüne izin verin.
 - **Çalışma süresi:** Pencereyi kapatmak sunucuyu durdurmaz; simge menüsündeki "Sunucuyu durdur ve çık" durdurur. Windows oturumu kapanınca da durur.
+- **Yedek:** Uygulama açıkken her gün otomatik yedek alınır ve son 14'ü tutulur. Yedekte kayıtlar, ayarlar ve kök anahtar vardır; yüklenen kurulum paketleri yoktur. Bilgisayar bozulursa yedeğin kaybolmaması için saatin yanındaki simgenin menüsünden **İkinci yedek klasörü** seçin (başka disk veya ağ klasörü). Klasörü yalnızca yöneticiler okuyabilmelidir.
+- **Yedekten kurma:** Yeni bilgisayarda uygulamayı açıp **Yedekten kur** düğmesine basın. Agent'lar aynı ağdaki yeni sunucuyu kendileri bulur. Eski sunucu ağda çalışıyorsa düğme kapalıdır.
 - **Agent zip'i:** `BIDADYUAgent.exe`, uygulamayla aynı klasörde olmalıdır.
 - Bilgisayar adı veya IP değişince sunucu sertifikası, kök değişmeden kendiliğinden yenilenir.
+
+### Agent'ları güncellemek
+
+1. Yeni `BIDADYUAgent.exe` dosyasını BİDADYU Sunucu uygulamasının klasörüne koyup uygulamada **Yeniden başlat** düğmesine basın.
+2. Panelde **Ayarlar > Agent güncelleme** bölümünden önce bir bilgisayarda deneyin, sonra tüm bilgisayarlara yayınlayın.
+
+Agent 1.6.0 ve üstü kendini günceller; daha eski sürümlere yeni zip bir kez elle kurulur. Güncelleme HTTPS ve kurumun kök sertifikasıyla iner, dosyanın özeti denetlenir. Uzaktan destek sürerken veya kullanıcı destek penceresini kullanırken beklenir. Yeni sürüm sunucuya bağlanamazsa eski sürüm çalışmaya devam eder ve 6 saat sonra yeniden denenir. Agent'ın bulunduğu klasöre yazma izni olmalıdır.
 
 ### Sunucuyu başka bilgisayara taşıma
 

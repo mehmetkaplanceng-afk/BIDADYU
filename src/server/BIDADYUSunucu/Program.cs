@@ -45,7 +45,16 @@ internal static class Program
             Open();
             form.UndoMove();
         });
-        menu.Opening += (_, _) => undo.Visible = server.Move.NewAddress != null;
+        var second = menu.Items.Add("İkinci yedek klasörü…", null, (_, _) =>
+        {
+            Open();
+            form.ChooseSecondFolder();
+        });
+        menu.Opening += (_, _) =>
+        {
+            undo.Visible = server.Move.NewAddress != null;
+            second.Visible = server.Installed && !undo.Visible;
+        };
         menu.Items.Add("-");
         menu.Items.Add("Sunucuyu durdur ve çık", null, async (_, _) =>
         {

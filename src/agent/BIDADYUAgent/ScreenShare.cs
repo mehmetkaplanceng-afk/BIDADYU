@@ -66,6 +66,7 @@ public sealed class ScreenShare(ILogger<ScreenShare> logger, IHttpClientFactory 
 
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
         using var banner = ScreenBanner.Show(request.RequestedBy, stop.Cancel);
+        AgentUse.ScreenStarted();
         try
         {
             // Görüntü bitince (izleyen kapattı veya bağlantı koptu) kontrol ve ses de biter
@@ -83,6 +84,7 @@ public sealed class ScreenShare(ILogger<ScreenShare> logger, IHttpClientFactory 
         }
         finally
         {
+            AgentUse.ScreenEnded();
             // Bağlantı hatasında da sunucuya haber verilir; ulaşmazsa sunucu sessizlikten anlar
             using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             try { (await SendAsync(HttpMethod.Post, $"{request.Id}/end", null, limit.Token)).Dispose(); }

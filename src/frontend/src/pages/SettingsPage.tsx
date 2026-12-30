@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Alert, Button, Form, Input, InputNumber, Popconfirm, Segmented, Switch, message } from 'antd';
-import { BgColorsOutlined, MailOutlined, SwapOutlined, SafetyCertificateOutlined, UserOutlined } from '@ant-design/icons';
+import { Alert, Button, Form, Input, InputNumber, Popconfirm, Segmented, Select, Switch, message } from 'antd';
+import { BgColorsOutlined, CloudSyncOutlined, MailOutlined, SwapOutlined, SafetyCertificateOutlined, UserOutlined } from '@ant-design/icons';
 import { Loading, LoadError, Page } from '../components/Page';
 import { Recaptcha } from '../components/Recaptcha';
 import { Status } from '../components/Status';
@@ -12,7 +12,7 @@ import { useResource } from '../hooks/useResource';
 import { ROLES, roleLabel } from '../lib/permissions';
 import { setPreferences, usePreferences, type Preferences } from '../lib/preferences';
 import api, { errorText } from '../services/api';
-import type { User } from '../services/types';
+import type { Computer, User } from '../services/types';
 
 interface EmailSettings {
   host: string;
@@ -293,6 +293,117 @@ const RecaptchaSection: React.FC<SectionProps> = ({ settings: { recaptchaSiteKey
   );
 };
 
+interface AgentUpdate {
+  available: { version: string; downloadSize: number } | null;
+  release: { version: string; computerId: string | null } | null;
+}
+
+/** 1.6.0 öncesi agent kendini güncelleyemez */
+const canSelfUpdate = (c: Computer) => compareVersions(c.agentVersion, '1.6.0') >= 0;
+
+const compareVersions = (a: string | null, b: string) => {
+  const left = (a ?? '0').split('.').map(Number);
+  const right = b.split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((left[i] || 0) !== (right[i] || 0)) return (left[i] || 0) - (right[i] || 0);
+  return 0;
+};
+
+const AgentSection: React.FC = () => {
+  const { computers } = useData();
+  const { data, failed, updatedAt, reload } = useResource<AgentUpdate>('/AgentUpdate');
+  const [pilot, setPilot] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  if (!data) return failed ? <LoadError updatedAt={updatedAt} onRetry={reload} /> : <Loading />;
+
+  const { available, release } = data;
+  const approved = (computers.data ?? []).filter((c) => c.isApproved && c.agentVersion);
+  const old = available ? approved.filter((c) => compareVersions(c.agentVersion, available.version) < 0) : [];
+  const ready = old.filter(canSelfUpdate);
+  const manual = old.length - ready.length;
+  const target = release?.computerId ? approved.find((c) => c.id === release.computerId) : undefined;
+  const pilotDone = target && release && compareVersions(target.agentVersion, release.version) >= 0;
+
+  const run = async (action: () => Promise<unknown>, done: string) => {
+    setBusy(true);
+    try {
+      await action();
+      message.success(done);
+      await reload();
+    } catch (err) {
+      message.error(errorText(err, 'İşlem tamamlanamadı.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const publish = (computerId: string | null) =>
+    run(() => api.put('/AgentUpdate', { version: available?.version, computerId }), computerId ? 'Seçilen bilgisayara yayınlandı.' : 'Tüm bilgisayarlara yayınlandı.');
+
+  return (
+    <section className="card setting">
+      <div className="card-head">
+        <h2>Agent güncelleme</h2>
+        {release ? <Status tone="ok">{release.computerId ? 'Denemede' : 'Yayında'}</Status> : <Status tone="idle">Yayında değil</Status>}
+      </div>
+      {!available ? (
+        <p className="setting-text">
+          Sunucuda agent dosyası yok. BİDADYU Sunucu uygulamasının klasörüne yeni BIDADYUAgent.exe dosyasını koyup uygulamayı yeniden başlatın.
+        </p>
+      ) : (
+        <>
+          <p className="setting-text">
+            Sunucudaki sürüm <strong>{available.version}</strong> ({Math.round(available.downloadSize / 1e6)} MB). {approved.length} bilgisayardan{' '}
+            {approved.length - old.length} tanesi güncel, {ready.length} tanesi kendini güncelleyebilir.
+          </p>
+          {manual > 0 && (
+            <Alert
+              type="info"
+              showIcon
+              title={`${manual} bilgisayarda 1.6.0 öncesi agent var. Onlara yeni zip bir kez elle kurulmalı.`}
+              style={{ marginBottom: 16 }}
+            />
+          )}
+          {release?.computerId && (
+            <p className="setting-text">
+              {target?.hostname ?? 'Seçilen bilgisayar'}: {pilotDone ? `${release.version} çalışıyor. Tüm bilgisayarlara yayınlayabilirsiniz.` : 'güncelleme bekleniyor.'}
+            </p>
+          )}
+          {!release && (
+            <div className="setting-row">
+              <Select
+                aria-label="Deneme bilgisayarı"
+                showSearch={{ optionFilterProp: 'label' }}
+                placeholder="Önce bir bilgisayarda deneyin"
+                style={{ flex: 1, minWidth: 180 }}
+                value={pilot}
+                onChange={setPilot}
+                options={ready.map((c) => ({ value: c.id, label: c.hostname }))}
+                notFoundContent="Güncellenebilecek bilgisayar yok"
+              />
+              <Button type="primary" disabled={!pilot || busy} onClick={() => publish(pilot!)}>Bu bilgisayarda dene</Button>
+            </div>
+          )}
+          <div className="row-actions">
+            {(!release || release.computerId) && (
+              <Popconfirm
+                title={`Agent ${available.version} tüm bilgisayarlara yayınlansın mı?`}
+                description={`${ready.length} bilgisayar sırayla güncellenir. Kullanan kişinin işi bölünmez, sorun çıkarsa eski sürüme dönülür.`}
+                okText="Yayınla"
+                cancelText="Vazgeç"
+                onConfirm={() => publish(null)}
+              >
+                <Button type={pilotDone ? 'primary' : 'default'} disabled={busy}>Tüm bilgisayarlara yayınla</Button>
+              </Popconfirm>
+            )}
+            {release && (
+              <Button disabled={busy} onClick={() => run(() => api.delete('/AgentUpdate'), 'Yayın durduruldu.')}>Yayını durdur</Button>
+            )}
+          </div>
+        </>
+      )}
+    </section>
+  );
+};
+
 const MoveSection: React.FC<{ settings: Settings }> = ({ settings: { canMoveServer } }) => {
   const [form] = Form.useForm();
   const [busy, setBusy] = useState(false);
@@ -462,6 +573,7 @@ const SystemSection: React.FC<{ section: string }> = ({ section }) => {
   const { user, onChangeEmail } = useData();
   const { data, failed, updatedAt, reload } = useResource<Settings>('/Settings');
   if (!data) return failed ? <LoadError updatedAt={updatedAt} onRetry={reload} /> : <Loading />;
+  if (section === 'agent') return <AgentSection />;
   if (section === 'tasima') return <MoveSection settings={data} />;
   return section === 'eposta' ? (
     <EmailSection settings={data} reload={reload} user={user} onChangeEmail={onChangeEmail} />
@@ -477,6 +589,7 @@ const PERSONAL = [
 const SYSTEM = [
   { key: 'eposta', label: 'E-posta gönderimi', icon: <MailOutlined /> },
   { key: 'recaptcha', label: 'Robot doğrulaması', icon: <SafetyCertificateOutlined /> },
+  { key: 'agent', label: 'Agent güncelleme', icon: <CloudSyncOutlined /> },
   { key: 'tasima', label: 'Sunucuyu taşı', icon: <SwapOutlined /> },
 ];
 

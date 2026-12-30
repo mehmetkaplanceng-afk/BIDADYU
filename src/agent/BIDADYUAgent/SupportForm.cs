@@ -44,6 +44,7 @@ public class SupportForm : Form
     protected override void OnVisibleChanged(EventArgs e)
     {
         base.OnVisibleChanged(e);
+        AgentUse.WindowOpen = Visible;
         _statusTimer.Interval = Visible ? 5000 : 30000;
         if (Visible) _ = FetchCurrentTicketStatus();
     }

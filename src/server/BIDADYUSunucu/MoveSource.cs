@@ -193,8 +193,7 @@ internal sealed partial class MoveSource(LocalServer server, ServerMove codes)
             await Task.Run(() => server.CopyDatabase(copy));
             var data = server.Options.Data;
             var files = new List<(string Path, string Name)> { (copy, "bidadyu.db") };
-            foreach (var name in new[] { "ayarlar.json", "certs/ca.key", "certs/" + LocalServer.RootCertificate, "certs/server/server.crt" })
-                files.Add((Path.Combine(data, name), name));
+            files.AddRange(server.CoreFiles());
             var storage = Path.Combine(data, "storage");
             if (Directory.Exists(storage))
                 foreach (var file in Directory.EnumerateFiles(storage, "*", SearchOption.AllDirectories))
