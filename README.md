@@ -193,4 +193,4 @@ Agent ilk açılışta aynı klasöre `agentSettings.json` yazar. Bu dosya bilgi
 
 ## Lisans ve Telif Hakkı
 
-© 2026 **X**. Tüm hakları saklıdır.
+© 2026 **Mehmet Kaplan**. Tüm hakları saklıdır.
