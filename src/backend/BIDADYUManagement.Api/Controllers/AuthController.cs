@@ -6,6 +6,7 @@ using BIDADYUManagement.Application.Auth.Dtos;
 using BIDADYUManagement.Application.Auth.Services;
 using BIDADYUManagement.Domain.Entities.Auth;
 using BIDADYUManagement.Domain.Entities.System;
+using BIDADYUManagement.Domain.Enums;
 using BIDADYUManagement.Infrastructure.Data;
 using BIDADYUManagement.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -241,6 +242,27 @@ public class AuthController : ControllerBase
         return Ok(response);
     }
 
+    /// <summary>
+    /// Sunucuyu başka bilgisayara taşıma kodu. Kod bütün kayıtları ve anahtarları verdiği için şifre yeniden sorulur.
+    /// </summary>
+    [HttpPost("server-move-code")]
+    [Authorize(Roles = Roles.SuperAdmin)]
+    [EnableRateLimiting(RateLimitPolicy)]
+    public async Task<IActionResult> CreateServerMoveCode([FromBody] ServerMoveCodeRequest request, [FromServices] ServerMove move)
+    {
+        if (!move.Available) return NotFound();
+        if (!Request.IsPrivate()) return BadRequest(new { Message = "Kod yalnızca HTTPS bağlantısında alınabilir." });
+        var user = await CurrentUserAsync();
+        if (user == null) return Unauthorized();
+        if (user.MustChangePassword) return BadRequest(new { Message = "Önce şifrenizi değiştirin." });
+        if (await CheckCurrentPasswordAsync(user, request.CurrentPassword) is { } rejected) return rejected;
+
+        Audit(user, "SERVER_MOVE_CODE");
+        await _context.SaveChangesAsync();
+        Response.Headers.CacheControl = "no-store";
+        return Ok(new { Code = move.Create(), ValidMinutes = ServerMove.ValidMinutes });
+    }
+
     [HttpPut("email")]
     [Authorize]
     [EnableRateLimiting(RateLimitPolicy)]
@@ -377,3 +399,5 @@ public class AuthController : ControllerBase
         };
     }
 }
+
+public record ServerMoveCodeRequest(string CurrentPassword);

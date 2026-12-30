@@ -6,7 +6,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWindowsForms>true</UseWindowsForms>
-    <Version>2.0.0</Version>
+    <Version>2.1.0</Version>
     <ApplicationIcon>..\..\agent\BIDADYUAgent\app.ico</ApplicationIcon>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <SatelliteResourceLanguages>tr</SatelliteResourceLanguages>
@@ -19,6 +19,8 @@
     <ProjectReference Include="..\..\backend\BIDADYUManagement.Api\BIDADYUManagement.Api.csproj" />
     <!-- Agent ile aynı renkler ve denetimler -->
     <Compile Include="..\..\agent\BIDADYUAgent\BrandControls.cs" Link="BrandControls.cs" />
+    <!-- Agent'ın sunucuyu ararken kullandığı kod -->
+    <Compile Include="..\..\agent\BIDADYUAgent\ServerDiscovery.cs" Link="ServerDiscovery.cs" />
     <!-- Panel ve sunucu ayarları EXE'nin içinde gelir -->
     <EmbeddedResource Include="$(PanelFolder)**" LogicalName="panel/%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\backend\BIDADYUManagement.Api\appsettings.json" LogicalName="appsettings.json" />

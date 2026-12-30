@@ -36,14 +36,15 @@ public class SettingsController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<IActionResult> Get()
+    public async Task<IActionResult> Get([FromServices] ServerMove move)
     {
         var email = await _settings.GetAsync<EmailSettings>();
         var recaptcha = await _settings.GetAsync<RecaptchaSettings>();
         return Ok(new
         {
             Email = email == null ? null : new { email.Host, email.Port, email.Username, email.From, email.PublicUrl, HasPassword = email.Password.Length > 0 },
-            RecaptchaSiteKey = recaptcha?.SiteKey
+            RecaptchaSiteKey = recaptcha?.SiteKey,
+            CanMoveServer = move.Available
         });
     }
 

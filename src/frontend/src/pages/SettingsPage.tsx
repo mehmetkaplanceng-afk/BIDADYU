@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Alert, Button, Form, Input, InputNumber, Popconfirm, Segmented, Switch, message } from 'antd';
-import { BgColorsOutlined, MailOutlined, SafetyCertificateOutlined, UserOutlined } from '@ant-design/icons';
+import { BgColorsOutlined, MailOutlined, SwapOutlined, SafetyCertificateOutlined, UserOutlined } from '@ant-design/icons';
 import { Loading, LoadError, Page } from '../components/Page';
 import { Recaptcha } from '../components/Recaptcha';
 import { Status } from '../components/Status';
@@ -26,6 +26,7 @@ interface EmailSettings {
 interface Settings {
   email: EmailSettings | null;
   recaptchaSiteKey: string | null;
+  canMoveServer: boolean;
 }
 
 interface SectionProps {
@@ -292,6 +293,66 @@ const RecaptchaSection: React.FC<SectionProps> = ({ settings: { recaptchaSiteKey
   );
 };
 
+const MoveSection: React.FC<{ settings: Settings }> = ({ settings: { canMoveServer } }) => {
+  const [form] = Form.useForm();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [issued, setIssued] = useState<{ code: string; validMinutes: number } | null>(null);
+
+  const create = async (values: { currentPassword: string }) => {
+    setBusy(true);
+    setError(null);
+    try {
+      setIssued((await api.post('/Auth/server-move-code', values)).data);
+      form.resetFields();
+    } catch (err) {
+      setError(errorText(err, 'Kod alınamadı.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="card setting">
+      <div className="card-head"><h2>Sunucuyu taşı</h2></div>
+      {canMoveServer ? (
+        <>
+          <p className="setting-text">
+            Bütün kayıtları, paketleri ve ayarları başka bir bilgisayara aktarır. Yeni bilgisayarda BİDADYU Sunucu uygulamasını
+            açıp "Sunucuyu buraya taşı" düğmesine basın ve buradan aldığınız kodu yazın. Taşıma bitince bu sunucu durur.
+          </p>
+          {issued ? (
+            <>
+              <p className="setting-text">
+                <code style={{ fontSize: 20, letterSpacing: 1 }}>{issued.code}</code>
+              </p>
+              <Alert
+                type="warning"
+                showIcon
+                title={`Kod ${issued.validMinutes} dakika geçerli ve bir kez kullanılır. Bütün kayıtlara erişim verir, kimseye göndermeyin.`}
+                style={{ marginBottom: 16 }}
+              />
+              <Button onClick={() => setIssued(null)}>Kodu gizle</Button>
+            </>
+          ) : (
+            <Form form={form} layout="vertical" requiredMark={false} onFinish={create}>
+              <Form.Item name="currentPassword" label="Şifreniz" rules={[{ required: true, message: 'Şifrenizi girin.' }]}>
+                <Input.Password autoComplete="current-password" />
+              </Form.Item>
+              {error && <Alert type="error" title={error} style={{ marginBottom: 16 }} />}
+              <Button type="primary" htmlType="submit" loading={busy}>Taşıma kodu al</Button>
+            </Form>
+          )}
+        </>
+      ) : (
+        <p className="setting-text">
+          Bu sunucu Docker'da çalışıyor. Taşımak için önce bu bilgisayarda BİDADYU Sunucu uygulamasını açıp kayıtları aktarın.
+        </p>
+      )}
+    </section>
+  );
+};
+
 const ProfileSection: React.FC = () => {
   const { user, onChangeEmail, onChangePassword, onLogout } = useData();
   const name = `${user.firstName} ${user.lastName}`.trim() || user.username;
@@ -401,6 +462,7 @@ const SystemSection: React.FC<{ section: string }> = ({ section }) => {
   const { user, onChangeEmail } = useData();
   const { data, failed, updatedAt, reload } = useResource<Settings>('/Settings');
   if (!data) return failed ? <LoadError updatedAt={updatedAt} onRetry={reload} /> : <Loading />;
+  if (section === 'tasima') return <MoveSection settings={data} />;
   return section === 'eposta' ? (
     <EmailSection settings={data} reload={reload} user={user} onChangeEmail={onChangeEmail} />
   ) : (
@@ -415,6 +477,7 @@ const PERSONAL = [
 const SYSTEM = [
   { key: 'eposta', label: 'E-posta gönderimi', icon: <MailOutlined /> },
   { key: 'recaptcha', label: 'Robot doğrulaması', icon: <SafetyCertificateOutlined /> },
+  { key: 'tasima', label: 'Sunucuyu taşı', icon: <SwapOutlined /> },
 ];
 
 export const SettingsPage: React.FC = () => {

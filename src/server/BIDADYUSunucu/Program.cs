@@ -40,6 +40,12 @@ internal static class Program
         var menu = new ContextMenuStrip();
         menu.Items.Add("Durumu göster", null, (_, _) => Open());
         menu.Items.Add("Paneli aç", null, (_, _) => form.OpenPanel());
+        var undo = menu.Items.Add("Taşımadan önceki kayıtlarla devam et…", null, (_, _) =>
+        {
+            Open();
+            form.UndoMove();
+        });
+        menu.Opening += (_, _) => undo.Visible = server.Move.NewAddress != null;
         menu.Items.Add("-");
         menu.Items.Add("Sunucuyu durdur ve çık", null, async (_, _) =>
         {

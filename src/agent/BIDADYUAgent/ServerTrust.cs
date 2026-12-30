@@ -11,7 +11,10 @@ internal static class ServerTrust
 {
     public const string FileName = "bidadyu-ca.crt";
 
-    public static HttpMessageHandler CreateHandler()
+    public static HttpMessageHandler CreateHandler() => CreateHandler(onlyOwnRoot: false);
+
+    /// <param name="onlyOwnRoot">Ağdan öğrenilen adreslerde Windows'un güvendiği sertifikalar yetmez, kurumun kökü gerekir</param>
+    public static HttpMessageHandler CreateHandler(bool onlyOwnRoot)
     {
         var handler = new SocketsHttpHandler();
         var path = Path.Combine(AppContext.BaseDirectory, FileName);
@@ -20,7 +23,7 @@ internal static class ServerTrust
         var root = new X509Certificate2(path);
         handler.SslOptions.RemoteCertificateValidationCallback = (_, certificate, _, errors) =>
         {
-            if (errors == SslPolicyErrors.None) return true;
+            if (errors == SslPolicyErrors.None && !onlyOwnRoot) return true;
             if (certificate is not X509Certificate2 server || (errors & ~SslPolicyErrors.RemoteCertificateChainErrors) != 0) return false;
             using var chain = new X509Chain();
             chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;

@@ -25,6 +25,8 @@ internal sealed class ServerForm : Form
     private bool _busy, _checking, _wasReady;
     private int _failures;
     private string? _failedRenewal;
+    private FoundServer? _found;
+    private bool _wasMoved;
 
     public ServerForm(LocalServer server, Action<string, string, ToolTipIcon> notify)
     {
@@ -34,7 +36,7 @@ internal sealed class ServerForm : Form
         _copy = Secondary("Adresi kopyala", CopyAddress);
         _backup = Secondary("Veritabanını yedekle", () => _ = RunAsync("Yedek alınıyor", BackupAsync));
         _package = Secondary("Agent zip'i hazırla", () => _ = RunAsync("Zip hazırlanıyor", PackageAsync));
-        _restart = Secondary("Yeniden başlat", Restart);
+        _restart = Secondary("Yeniden başlat", () => { if (IsServer) Restart(); else MoveHere(); });
         _empty = Secondary("Boş sunucu kur", CreateEmpty);
         BuildLayout();
         _timer.Tick += async (_, _) => await RefreshAsync();
@@ -44,8 +46,63 @@ internal sealed class ServerForm : Form
     /// <summary>Uygulama açılınca bir kez çağrılır. Kurulum yapılmadıysa yalnızca seçenekler gösterilir.</summary>
     public async Task BeginAsync()
     {
+        _wasMoved = _server.Move.NewAddress != null;
         await RefreshAsync();
         if (_server.Installed) await StartServerAsync();
+        else await RunAsync("Ağda sunucu aranıyor", async () =>
+        {
+            _found = (await _server.FindOthersAsync()).FirstOrDefault();
+            return _found is null ? "Ağda çalışan sunucu bulunamadı." : "Ağda çalışan sunucu bulundu. Günlük kullanım için paneli açmanız yeterli.";
+        });
+        if (IsServer && _state.Ready) await WarnAboutTwinAsync();
+    }
+
+    /// <summary>Bu bilgisayar kurumun etkin sunucusu mu? Kurulmamış veya taşınmış olabilir.</summary>
+    private bool IsServer => _server.Installed && _server.Move.NewAddress is null;
+
+    /// <summary>Aynı kökü kullanan ikinci bir sunucu varsa kayıtlar ikiye bölünür.</summary>
+    private async Task WarnAboutTwinAsync()
+    {
+        using var root = new System.Security.Cryptography.X509Certificates.X509Certificate2(Path.Combine(_server.Certs, LocalServer.RootCertificate));
+        var id = ServerDiscovery.RootId(root.RawData);
+        if ((await _server.FindOthersAsync()).FirstOrDefault(found => found.Root == id) is not { } twin) return;
+        var text = $"Ağda aynı kayıtlarla ikinci bir sunucu çalışıyor: {twin.Name}. Birini durdurun, yoksa kayıtlar ikiye bölünür.";
+        ShowResult(text, Palette.Bad);
+        _notify("İki sunucu çalışıyor", text, ToolTipIcon.Warning);
+    }
+
+    private void MoveHere()
+    {
+        using var dialog = new MoveDialog(_server.Move.NewAddress ?? _found?.Url ?? "");
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        string address = dialog.Address, code = dialog.Code;
+        _ = RunAsync("Taşıma başlıyor", async () =>
+        {
+            using var move = new MoveTarget(_server, address, code);
+            await move.RunAsync(Progress, () => MessageBox.Show(this,
+                "Eski sunucuya ulaşılamadığı için durduğu doğrulanamadı. Eski bilgisayardaki BİDADYU Sunucu penceresine bakın.\n\nOrada \"Taşındı\" yazıyorsa veya bilgisayar kapalıysa Evet'i seçin. Hayır'ı seçerseniz taşıma iptal edilir.",
+                "Eski sunucu durdu mu?", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes);
+            _found = null;
+            _wasMoved = false;
+            _notify("Taşıma tamamlandı", "Sunucu artık bu bilgisayarda.", ToolTipIcon.Info);
+            return "Taşıma tamamlandı. E-posta gönderimi açıksa Ayarlar'daki panel adresini güncelleyin.";
+        });
+    }
+
+    /// <summary>Yeni sunucu bozulduysa buradaki eski kayıtlarla devam eder.</summary>
+    public void UndoMove()
+    {
+        if (_busy || _server.Move.NewAddress is not { } address) return;
+        var text = $"Bu bilgisayar, taşımadan önceki kayıtlarla yeniden sunucu olur. Taşımadan sonra eklenenler burada bulunmaz.\n\nYalnızca yeni sunucu ({address}) kalıcı olarak kapandıysa devam edin.";
+        if (MessageBox.Show(this, text, "Eski kayıtlarla devam edilsin mi?", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
+        _ = RunAsync("Sunucu başlatılıyor", async () =>
+        {
+            if ((await _server.FindOthersAsync()).Any(found => found.Url == address)) throw new ServerException("Yeni sunucu hâlâ çalışıyor. Önce onu kapatın veya sunucuyu geri taşıyın.");
+            _server.Move.Undo();
+            _wasMoved = false;
+            await _server.StartAsync();
+            return "Bu bilgisayar yeniden sunucu oldu.";
+        });
     }
 
     private Task StartServerAsync() => RunAsync("Sunucu başlatılıyor", async () =>
@@ -57,7 +114,7 @@ internal sealed class ServerForm : Form
 
     private void MainAction()
     {
-        if (_state.Ready) OpenPanel();
+        if (_state.Ready || _found != null) OpenPanel();
         else if (_server.Installed) _ = StartServerAsync();
         else if (DockerImport.DockerInstalled) Import();
         else CreateEmpty();
@@ -142,10 +199,16 @@ internal sealed class ServerForm : Form
                 _notify("BİDADYU sunucusu yanıt vermiyor", "Ayrıntı için simgeye çift tıklayın.", ToolTipIcon.Warning);
             }
             if (state.Ready) _wasReady = true;
+            if (_server.Move.NewAddress is { } moved && !_wasMoved)
+            {
+                _wasMoved = true;
+                ShowResult("Sunucu taşındı. Bu uygulama açık kaldıkça agent'ları yeni adrese yönlendirir.", Palette.Ok);
+                _notify("Sunucu taşındı", $"Yeni adres: {moved}", ToolTipIcon.Info);
+            }
             ShowState();
 
             var key = $"{ServerAddress.Name} {_ip}";
-            if (state.Ready && sameIp && _failedRenewal != key && _certificate.NeedsRenewal(ServerAddress.Name, ip))
+            if (state.Ready && _server.Move.Active && sameIp && _failedRenewal != key && _certificate.NeedsRenewal(ServerAddress.Name, ip))
             {
                 _failedRenewal = key; // olmazsa her 10 saniyede bir yeniden denenmez
                 _ = RunAsync("Sertifika yenileniyor", async () =>
@@ -163,12 +226,43 @@ internal sealed class ServerForm : Form
         }
     }
 
-    private string PanelAddress => $"https://{ServerAddress.Name}:{_server.Options.HttpsPort}";
+    private string PanelAddress => _server.Move.NewAddress ?? _found?.Url ?? _server.PublicUrl;
 
     private void ShowState()
     {
         var installed = _server.Installed;
-        _header.SetConnection(_state.Ready, !installed ? "Kurulmadı" : _state.Ready ? "Çalışıyor" : _state.Panel ? "Yanıt vermiyor" : "Kapalı");
+        if (_server.Move.NewAddress is { } moved)
+        {
+            _header.SetConnection(false, "Taşındı");
+            _main.Caption = "Yeni paneli aç";
+            _status.SetRows(
+            [
+                new("Sunucu", "Başka bilgisayara taşındı", null),
+                new("Yeni adres", moved, null),
+                new("Yönlendirme", _state.Panel ? "Çalışıyor" : "Kapalı", _state.Panel),
+                new("Eski kayıtlar", "Bu bilgisayarda saklanıyor", null),
+                new("Veri klasörü", _server.Options.Root, null),
+            ]);
+            SetButtons();
+            return;
+        }
+        if (!installed && _found is { } found)
+        {
+            _header.SetConnection(true, "Ağda sunucu var");
+            _main.Caption = "Paneli aç";
+            _status.SetRows(
+            [
+                new("Sunucu", found.Name, true),
+                new("IP adresi", found.Address.ToString(), null),
+                new("Panel adresi", found.Url, null),
+                new("Sürüm", found.Version, null),
+                new("Bu bilgisayar", "Sunucu değil", null),
+            ]);
+            SetButtons();
+            return;
+        }
+        var moving = _state.Ready && !_server.Move.Active; // yeni sunucunun onayı bekleniyor
+        _header.SetConnection(_state.Ready && !moving, !installed ? "Kurulmadı" : moving ? "Taşınıyor" : _state.Ready ? "Çalışıyor" : _state.Panel ? "Yanıt vermiyor" : "Kapalı");
         _main.Caption = _state.Ready ? "Paneli aç" : installed ? "Sunucuyu başlat" : DockerImport.DockerInstalled ? "Docker'daki sunucuyu aktar" : "Bu bilgisayarı sunucu yap";
         _status.SetRows(
         [
@@ -185,8 +279,10 @@ internal sealed class ServerForm : Form
     private void SetButtons()
     {
         var installed = _server.Installed;
-        _backup.Enabled = _package.Enabled = _restart.Enabled = !_busy && installed;
-        _empty.Visible = !installed && DockerImport.DockerInstalled;
+        _backup.Enabled = _package.Enabled = !_busy && IsServer;
+        _restart.Enabled = !_busy;
+        _restart.Text = IsServer ? "Yeniden başlat" : installed ? "Sunucuyu geri taşı" : "Sunucuyu buraya taşı";
+        _empty.Visible = !installed && _found is null && DockerImport.DockerInstalled;
         _empty.Enabled = !_busy;
         _autoStart.Enabled = installed || _autoStart.Checked;
     }
@@ -225,7 +321,7 @@ internal sealed class ServerForm : Form
     public async Task<bool> StopForExitAsync()
     {
         if (_busy) return false;
-        if (_state.Panel && MessageBox.Show(this, "Uygulama kapanınca panel ve agent bağlantıları da durur. Yalnızca pencereyi kapatmak için çarpıyı kullanın.", "Sunucu durdurulsun mu?", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return false;
+        if (_state.Panel && IsServer && MessageBox.Show(this, "Uygulama kapanınca panel ve agent bağlantıları da durur. Yalnızca pencereyi kapatmak için çarpıyı kullanın.", "Sunucu durdurulsun mu?", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return false;
         _timer.Stop();
         await _server.StopAsync();
         return true;
@@ -244,7 +340,7 @@ internal sealed class ServerForm : Form
         }
     }
 
-    public void OpenPanel() => Process.Start(new ProcessStartInfo(_server.PanelUrl) { UseShellExecute = true })?.Dispose();
+    public void OpenPanel() => Process.Start(new ProcessStartInfo(IsServer ? _server.PanelUrl : PanelAddress) { UseShellExecute = true })?.Dispose();
 
     private void ShowResult(string text, Color color)
     {

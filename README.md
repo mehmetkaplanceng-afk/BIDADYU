@@ -54,10 +54,26 @@ dotnet publish src/server/BIDADYUSunucu -c Release -r win-x64 --self-contained t
 - **İlk açılış:** Docker'daki sunucuyu aktarır veya boş sunucu kurar. Kurumda yalnızca bir sunucu çalışmalıdır.
 - **Aktarma:** Kayıtlar, paketler, oturum anahtarı ve `certs/` kopyalanır. Docker'daki veriler silinmez, sunucu yalnızca durdurulur. Aktarma tamamlanmazsa yeniden başlatılır.
 - **Veriler:** `C:\ProgramData\BIDADYU Sunucu` klasöründedir; sunucuyu kuran kullanıcı ve yöneticiler dışında kimse okuyamaz. `sunucu\certs\ca.key` dosyasını yedekleyin, kaybolursa bütün agent'lara yeni zip dağıtmak gerekir.
-- **Kapılar:** 5443 (HTTPS), 5173 (HTTP) ve 5000 (HTTPS kullanmayan agent'lar). İlk açılışta Windows Güvenlik Duvarı sorarsa kullandığınız ağ türüne izin verin.
+- **Kapılar:** 5443 (HTTPS), 5173 (HTTP) 5000 (HTTPS kullanmayan agent'lar) ve UDP 5444 (ağda bulma). İlk açılışta Windows Güvenlik Duvarı sorarsa kullandığınız ağ türüne izin verin.
 - **Çalışma süresi:** Pencereyi kapatmak sunucuyu durdurmaz; simge menüsündeki "Sunucuyu durdur ve çık" durdurur. Windows oturumu kapanınca da durur.
 - **Agent zip'i:** `BIDADYUAgent.exe`, uygulamayla aynı klasörde olmalıdır.
 - Bilgisayar adı veya IP değişince sunucu sertifikası, kök değişmeden kendiliğinden yenilenir.
+
+### Sunucuyu başka bilgisayara taşıma
+
+Uygulama açılınca yerel ağda çalışan sunucuyu arar. Varsa yeni sunucu kurmaz, paneli açmayı veya sunucuyu oraya taşımayı önerir.
+
+1. Önce bütün bilgisayarlara agent 1.5.0 veya üstünü kurun. Eski sürümler yeni adresi kendileri bulamaz.
+2. Panelde **Ayarlar > Sunucuyu taşı** bölümünden kod alın (yalnızca SuperAdmin; 10 dakika geçerli, tek kullanımlık).
+3. Yeni bilgisayarda **Sunucuyu buraya taşı** düğmesine basıp kodu yazın.
+4. Yer imlerindeki ve e-posta ayarlarındaki panel adresini güncelleyin.
+
+- Kopya alınırken eski sunucu yazmayı durdurur. Yenisi çalıştıktan sonra kendini kapatır ve gelenleri yeni adrese yönlendirir; kayıtları orada da saklanır. Hata olursa eski sunucu çalışmaya devam eder.
+- Kod ağda gönderilmez; bağlantının sertifikasına bağlı bir kanıt hesaplanır. Agent'lar yeni adrese yalnızca kurumun kök sertifikasını doğrularsa geçer.
+- Arama aynı ağda, UDP 5444 kapısından yapılır. Başka alt ağdaki sunucunun adresi elle yazılabilir. Eski sunucu açık kaldıkça diğer ağlardaki agent'lara yeni adresi o bildirir.
+- Yeni sunucu kalıcı olarak bozulursa eski bilgisayardaki simge menüsünden "Taşımadan önceki kayıtlarla devam et" seçilebilir.
+
+### Docker'a dönüş
 
 Docker'a geri dönmek için uygulamadan çıkın ve aşağıdakileri çalıştırın. Aktarmadan sonra eklenen kayıtlar Docker'da bulunmaz:
 
@@ -66,7 +82,7 @@ docker update --restart always bidadyu-backend bidadyu-frontend
 docker start bidadyu-backend bidadyu-frontend
 ```
 
-`--deneme <klasör>` ile açılan kopya ayrı veri ve kapılar (+10000) kullanır, ağdan erişilemez.
+`--deneme <klasör>` ile açılan kopya ayrı veri ve kapılar (+10000) kullanır, ağdan erişilemez. `--deneme2 <klasör>` ikinci bir kopya açar (+20000); taşıma tek bilgisayarda böyle denenebilir.
 
 ## Şifre sıfırlama ve reCAPTCHA
 

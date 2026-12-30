@@ -7,12 +7,15 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
+using BIDADYUAgent;
 using BIDADYUManagement.Api;
+using BIDADYUManagement.Api.Security;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Serilog;
 
 namespace BIDADYUSunucu;
@@ -23,15 +26,33 @@ internal sealed record ServerState(bool Panel, bool Database)
 }
 
 /// <summary>Bu uygulamanın içinde çalışan sunucu: panel, API ve veritabanı.</summary>
-internal sealed class LocalServer(HostOptions options)
+internal sealed class LocalServer
 {
+    public static string Version { get; } = typeof(LocalServer).Assembly.GetName().Version!.ToString(3);
     public const string RootCertificate = "bidadyu-ca.crt";
 
     private readonly HttpClient _http = new(new SocketsHttpHandler { UseProxy = false }) { Timeout = TimeSpan.FromSeconds(4) };
     private WebApplication? _app;
     private volatile X509Certificate2? _certificate;
+    private readonly HostOptions options;
+    private readonly ServerMove _codes = new(available: true);
+    private CancellationTokenSource? _answering;
+
+    public LocalServer(HostOptions options)
+    {
+        this.options = options;
+        Move = new MoveSource(this, _codes);
+        Move.Load();
+    }
 
     public HostOptions Options => options;
+    public MoveSource Move { get; }
+    /// <summary>Taşıma onaylanana kadar yeni sunucu ağdaki aramalara yanıt vermez.</summary>
+    public bool Announce { get; set; }
+    /// <summary>Agent'ların ve panelin kullandığı adres. Deneme kopyasına ağdan ulaşılamadığı için adı localhost'tur.</summary>
+    public string PublicUrl => $"https://{PublicName}:{options.HttpsPort}";
+    private string PublicName => options.Trial ? "localhost" : ServerAddress.Name;
+    public string CertificateThumbprint => _certificate is { } current ? MoveProof.Thumbprint(current.RawData) : "";
     public string Certs => Path.Combine(options.Data, "certs");
     public bool Installed => File.Exists(Path.Combine(options.Data, "bidadyu.db"));
     public string PanelUrl => $"http://localhost:{options.HttpPort}";
@@ -52,9 +73,10 @@ internal sealed class LocalServer(HostOptions options)
     public static void WriteSettings(string folder, string secret, bool recaptchaDisabled) =>
         File.WriteAllText(Path.Combine(folder, "ayarlar.json"), JsonSerializer.Serialize(new { JwtSettings = new { Secret = secret }, Recaptcha = new { Disabled = recaptchaDisabled } }));
 
-    public async Task StartAsync(string? initialPassword = null)
+    public async Task StartAsync(string? initialPassword = null, bool announce = true)
     {
         await StopAsync();
+        Move.Load();
         int[] ports = [options.HttpPort, options.HttpsPort, options.AgentPort];
         var busy = IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Select(e => e.Port).Intersect(ports).ToList();
         if (busy.Count > 0) throw new ServerException($"{string.Join(", ", busy)} kapısı başka bir program tarafından kullanılıyor. Docker'daki eski sunucu açık kalmış olabilir.");
@@ -66,6 +88,9 @@ internal sealed class LocalServer(HostOptions options)
             _app = await Task.Run(() => BuildAsync(initialPassword));
             await _app.StartAsync();
             if (!(await CheckAsync()).Ready) throw new ServerException($"Veritabanı açılamadı. Ayrıntılar {options.Logs} klasöründe.");
+            Announce = announce;
+            _answering = new CancellationTokenSource();
+            _ = AnswerSearchesAsync(_answering.Token);
         }
         catch
         {
@@ -76,6 +101,7 @@ internal sealed class LocalServer(HostOptions options)
 
     public async Task StopAsync()
     {
+        _answering?.Cancel();
         if (_app is not { } app) return;
         _app = null;
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(8));
@@ -84,6 +110,27 @@ internal sealed class LocalServer(HostOptions options)
         SqliteConnection.ClearAllPools(); // veritabanı dosyası bırakılsın
         await Log.CloseAndFlushAsync().ConfigureAwait(false);
     }
+
+    private async Task AnswerSearchesAsync(CancellationToken stop)
+    {
+        try
+        {
+            using var root = new X509Certificate2(Path.Combine(Certs, RootCertificate));
+            var id = ServerDiscovery.RootId(root.RawData);
+            var listen = new IPEndPoint(options.Trial ? IPAddress.Loopback : IPAddress.Any, options.DiscoveryPort);
+            await ServerDiscovery.AnswerAsync(listen, () => Announce && Move.Active ? (PublicName, options.HttpsPort, id, Version) : null, stop);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Ağdaki aramalar yanıtlanamıyor; sunucu adresiyle çalışmaya devam eder.");
+        }
+    }
+
+    /// <summary>Ağdaki diğer sunucular; bu uygulamadaki sunucu listeye girmez.</summary>
+    public async Task<List<FoundServer>> FindOthersAsync() =>
+        (await Task.Run(() => ServerDiscovery.FindAsync(TimeSpan.FromSeconds(2), options.SearchPorts)))
+        .Where(found => found.Name != PublicName || found.Port != options.HttpsPort).ToList();
 
     private Task<WebApplication> BuildAsync(string? initialPassword)
     {
@@ -104,6 +151,7 @@ internal sealed class LocalServer(HostOptions options)
                 ["Admin:InitialPassword"] = initialPassword,
             });
 
+        builder.Services.AddSingleton(_codes);
         builder.WebHost.ConfigureKestrel(kestrel =>
         {
             kestrel.AddServerHeader = false;
@@ -124,7 +172,11 @@ internal sealed class LocalServer(HostOptions options)
         return ServerApp.CreateAsync(
             builder,
             logging => logging.WriteTo.File(Path.Combine(options.Logs, "sunucu-.log"), rollingInterval: RollingInterval.Day, retainedFileCountLimit: 14, fileSizeLimitBytes: 10_000_000, rollOnFileSizeLimit: true),
-            new PanelFiles().Use);
+            app =>
+            {
+                Move.Use(app);
+                new PanelFiles().Use(app);
+            });
     }
 
     public async Task<ServerState> CheckAsync()
@@ -133,7 +185,7 @@ internal sealed class LocalServer(HostOptions options)
         try
         {
             using var response = await _http.GetAsync($"http://127.0.0.1:{options.HttpPort}/health");
-            return new(true, response.IsSuccessStatusCode);
+            return new(true, response.IsSuccessStatusCode || !Move.Active); // taşınırken bilerek hata döner
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
@@ -153,16 +205,22 @@ internal sealed class LocalServer(HostOptions options)
         Directory.CreateDirectory(options.Backups);
         var target = Path.Combine(options.Backups, $"bidadyu-{DateTime.Now:yyyy-MM-dd-HHmmss}.db");
         var temporary = target + ".tmp";
+        CopyDatabase(temporary);
+        File.Move(temporary, target);
+        return target;
+    }
+
+    /// <summary>Çalışan veritabanının tutarlı ve doğrulanmış kopyasını yazar.</summary>
+    public void CopyDatabase(string target)
+    {
         using (var source = Open(Path.Combine(options.Data, "bidadyu.db")))
         using (var command = source.CreateCommand())
         {
             command.CommandText = "VACUUM INTO $file";
-            command.Parameters.AddWithValue("$file", temporary);
+            command.Parameters.AddWithValue("$file", target);
             command.ExecuteNonQuery();
         }
-        CheckDatabase(temporary);
-        File.Move(temporary, target);
-        return target;
+        CheckDatabase(target);
     }
 
     /// <summary>Dosya sağlam değilse veya BİDADYU veritabanı değilse hata verir; kullanıcı sayısını döndürür.</summary>

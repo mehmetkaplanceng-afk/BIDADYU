@@ -15,6 +15,8 @@ public class Worker : BackgroundService
     private readonly ILogger<Worker> _logger;
     private readonly HttpClient _httpClient;
     private AppSettings _appSettings;
+    private readonly ServerLocator _locator;
+    private int _failures;
     private readonly string _settingsPath = Path.Combine(AppContext.BaseDirectory, "agentSettings.json");
     private readonly string _tempDownloadDir = @"C:\ProgramData\BIDADYU\Downloads";
 
@@ -23,6 +25,7 @@ public class Worker : BackgroundService
         _logger = logger;
         _httpClient = httpClient;
         _appSettings = options.Value;
+        _locator = new ServerLocator(new HttpClient(ServerTrust.CreateHandler(onlyOwnRoot: true)));
 
         if (!Directory.Exists(_tempDownloadDir))
         {
@@ -46,6 +49,9 @@ public class Worker : BackgroundService
             {
                 await SendHeartbeatAndFetchJobsAsync();
             }
+
+            // Tek seferlik kopmada değil, yarım dakika ulaşılamayınca aranır
+            if (_failures >= 3) UseServer(await _locator.SearchAsync(_appSettings.ServerUrl));
 
             await Task.Delay(10000, stoppingToken); // 10 saniyede bir kontrol et
         }
@@ -100,6 +106,37 @@ public class Worker : BackgroundService
         }
     }
 
+    /// <summary>Doğrulanmış yeni adrese geçer ve yeniden başlatmada da kullanılması için kaydeder.</summary>
+    private void UseServer(string? url)
+    {
+        if (url is null) return;
+        _logger.LogWarning("Sunucu adresi değişti: {Old} yerine {New}", _appSettings.ServerUrl, url);
+        _appSettings.ServerUrl = url.TrimEnd('/');
+        _failures = 0;
+        _network = null;
+        try
+        {
+            File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "server_ip.txt"), _appSettings.ServerUrl);
+            SaveSettings();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning("Yeni sunucu adresi kaydedilemedi: {Message}", ex.Message);
+        }
+    }
+
+    /// <summary>Taşınan veya taşınmakta olan sunucu 503 döner.</summary>
+    private async Task CheckMovedAsync(HttpResponseMessage response)
+    {
+        if (response.StatusCode != HttpStatusCode.ServiceUnavailable)
+        {
+            _failures = 0;
+            return;
+        }
+        _failures++;
+        UseServer(await _locator.FollowAsync(_appSettings.ServerUrl, response));
+    }
+
     private void SaveSettings()
     {
         var json = JsonSerializer.Serialize(_appSettings);
@@ -149,6 +186,7 @@ public class Worker : BackgroundService
             };
 
             var response = await _httpClient.PostAsJsonAsync($"{_appSettings.ServerUrl}/api/Agent/register", req);
+            await CheckMovedAsync(response);
             
             if (response.IsSuccessStatusCode)
             {
@@ -186,6 +224,7 @@ public class Worker : BackgroundService
             };
 
             var response = await _httpClient.PostAsJsonAsync($"{_appSettings.ServerUrl}/api/Agent/heartbeat", req);
+            await CheckMovedAsync(response);
 
             if (_offline)
             {
@@ -218,6 +257,8 @@ public class Worker : BackgroundService
                 SaveSettings();
             }
 
+            if (!response.IsSuccessStatusCode) return; // sunucu hazır değil; envanter sonra gönderilir
+
             // Periyodik envanter taraması (Her 5 dakikada bir veya belirli aralıklarla)
             if (DateTime.UtcNow - _lastInventoryScan > TimeSpan.FromMinutes(5))
             {
@@ -242,6 +283,7 @@ public class Worker : BackgroundService
     {
         if (ex is not (HttpRequestException or TaskCanceledException)) _logger.LogError(ex, "Sunucuyla iletişim hatası.");
         else if (!_offline) _logger.LogWarning("Sunucuya ulaşılamıyor ({Server}): {Message}", _appSettings.ServerUrl, ex.GetBaseException().Message);
+        if (ex is HttpRequestException or TaskCanceledException) _failures++;
         _offline = true;
     }
 

@@ -4,6 +4,7 @@ using BIDADYUManagement.Api.Security;
 using BIDADYUManagement.Application.Auth.Services;
 using BIDADYUManagement.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Serilog;
 using Serilog.Settings.Configuration;
 
@@ -98,6 +99,7 @@ public static class ServerApp
 
         // 4. Giriş güvenliği. CORS bilerek kapalı: panel API'ye aynı adres üzerinden erişir.
         builder.Services.AddMemoryCache();
+        builder.Services.TryAddSingleton(new ServerMove()); // taşımayı yalnızca BİDADYU Sunucu uygulaması açar
         builder.Services.AddSingleton<LoginThrottle>();
         builder.Services.AddSingleton<ScreenSessions>();
         builder.Services.AddHostedService(services => services.GetRequiredService<ScreenSessions>());
