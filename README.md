@@ -54,17 +54,19 @@ Bir hesap 5 hatalı denemeden sonra 15 dakika kilitlenir. Giriş, şifre ve e-po
 
 ## HTTPS
 
-Panel sertifika üretilene kadar yalnızca HTTP ile çalışır. Sunucunun IP adresi veya adıyla kurum içi sertifika üretin:
+Panel sertifika üretilene kadar yalnızca HTTP ile çalışır. Sunucunun bilgisayar adıyla kurum içi sertifika üretin (adı `hostname` komutu gösterir, sonuna `.local` eklenir). Ad kullanıldığında sunucunun IP adresi değişse de agent'lar bağlanmaya devam eder:
 
 ```bash
-docker compose run --rm --no-deps -v ./certs:/out frontend sertifika 10.0.0.5 bidadyu.adiyaman.edu.tr
+docker compose run --rm --no-deps -v ./certs:/out frontend sertifika sunucu-adi.local 10.0.0.5
 docker compose restart frontend
 ```
 
-Panel `https://10.0.0.5:5443` adresinde açılır, `http://...:5173` da çalışmaya devam eder.
+Panel `https://sunucu-adi.local:5443` adresinde açılır, `http://...:5173` da çalışmaya devam eder.
+
+`.local` adları yalnızca sunucuyla aynı ağdaki bilgisayarlarda bulunur. Başka bina veya alt ağlar için BİDB'den sabit IP ve `bidadyu.adiyaman.edu.tr` gibi bir DNS kaydı alın, sertifikayı o adla üretin.
 
 - **Yönetici bilgisayarları:** `certs/bidadyu-ca.crt` dosyasını Windows'ta "Güvenilen Kök Sertifika Yetkilileri" deposuna ekleyin. Etki alanında grup ilkesiyle dağıtılabilir.
-- **Agent:** `bidadyu-ca.crt` dosyasını `BIDADYUAgent.exe` yanına koyun, `server_ip.txt` içine `https://10.0.0.5:5443` yazın. Eski agent'lar HTTP ile çalışmayı sürdürür.
+- **Agent:** `bidadyu-ca.crt` dosyasını `BIDADYUAgent.exe` yanına koyun, `server_ip.txt` içine `https://sunucu-adi.local:5443` yazın. Eski agent'lar HTTP ile çalışmayı sürdürür.
 - **Adres değişirse** aynı komutu yeni adresle çalıştırın; kök sertifika aynı kaldığı için dağıttığınız dosyayı değiştirmeniz gerekmez.
 - `certs/ca.key` dosyasını kimseyle paylaşmayın ve yedeğini alın. Bu dosyayı ele geçiren, sunucunun yerine geçebilir.
 - Üniversitenin kendi sertifikası varsa `certs/server/server.crt` (zinciriyle birlikte) ve `certs/server/server.key` olarak koyun; o zaman `bidadyu-ca.crt` gerekmez.
