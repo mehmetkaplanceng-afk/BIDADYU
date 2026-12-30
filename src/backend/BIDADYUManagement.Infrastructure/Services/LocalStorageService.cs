@@ -1,15 +1,18 @@
 using System.Security.Cryptography;
 using BIDADYUManagement.Application.Common.Interfaces;
+using Microsoft.Extensions.Configuration;
 
 namespace BIDADYUManagement.Infrastructure.Services;
 
 public class LocalStorageService : IStorageService
 {
+    private readonly string _root;
     private readonly string _baseStoragePath;
 
-    public LocalStorageService()
+    public LocalStorageService(IConfiguration configuration)
     {
-        _baseStoragePath = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "storage", "packages");
+        _root = configuration["Storage:Root"] ?? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot");
+        _baseStoragePath = Path.Combine(_root, "storage", "packages");
         if (!Directory.Exists(_baseStoragePath))
         {
             Directory.CreateDirectory(_baseStoragePath);
@@ -46,7 +49,7 @@ public class LocalStorageService : IStorageService
 
     public string GetPhysicalPath(string relativePath)
     {
-        return Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", relativePath);
+        return Path.Combine(_root, relativePath);
     }
 
     private string ComputeSha256(string filePath)

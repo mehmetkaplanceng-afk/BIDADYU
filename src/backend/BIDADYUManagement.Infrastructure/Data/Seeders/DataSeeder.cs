@@ -38,7 +38,8 @@ public static class DataSeeder
             FirstName = "Sistem",
             LastName = "Yöneticisi",
             PasswordHash = BCrypt.Net.BCrypt.HashPassword(initialAdminPassword),
-            IsActive = true
+            IsActive = true,
+            MustChangePassword = true // kurulum şifresi ilk girişte değiştirilir
         };
         await context.Users.AddAsync(adminUser);
 

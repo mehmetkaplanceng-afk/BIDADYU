@@ -6,15 +6,25 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWindowsForms>true</UseWindowsForms>
-    <Version>1.0.0</Version>
+    <Version>2.0.0</Version>
     <ApplicationIcon>..\..\agent\BIDADYUAgent\app.ico</ApplicationIcon>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
-    <TieredPGO>false</TieredPGO>
     <SatelliteResourceLanguages>tr</SatelliteResourceLanguages>
+    <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
+    <PanelFolder>..\..\frontend\dist\</PanelFolder>
   </PropertyGroup>
 
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\..\backend\BIDADYUManagement.Api\BIDADYUManagement.Api.csproj" />
     <!-- Agent ile aynı renkler ve denetimler -->
     <Compile Include="..\..\agent\BIDADYUAgent\BrandControls.cs" Link="BrandControls.cs" />
+    <!-- Panel ve sunucu ayarları EXE'nin içinde gelir -->
+    <EmbeddedResource Include="$(PanelFolder)**" LogicalName="panel/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\backend\BIDADYUManagement.Api\appsettings.json" LogicalName="appsettings.json" />
   </ItemGroup>
+
+  <Target Name="CheckPanel" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(PanelFolder)index.html')" Text="Panel derlenmemiş. Önce src/frontend klasöründe 'npm ci' ve 'npm run build' çalıştırın." />
+  </Target>
 </Project>

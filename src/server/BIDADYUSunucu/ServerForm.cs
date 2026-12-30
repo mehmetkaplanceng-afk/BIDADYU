@@ -9,51 +9,83 @@ internal sealed class ServerForm : Form
 {
     private const string RunKey = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run", RunName = "BIDADYUSunucu";
 
-    private readonly DockerServer _server;
+    private readonly LocalServer _server;
     private readonly Action<string, string, ToolTipIcon> _notify;
     private readonly HeaderPanel _header = new() { Title = "BİDADYU Sunucu" };
     private readonly SendButton _main = new();
     private readonly StatusList _status = new();
     private readonly Label _result = new();
-    private readonly Button _copy, _backup, _package, _restart, _https;
+    private readonly Button _copy, _backup, _package, _restart, _empty;
     private readonly CheckBox _autoStart = new();
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 10000 };
 
-    private ServerState _state = new(false, false, false);
+    private ServerState _state = new(false, false);
     private CertificateState _certificate;
     private string? _ip;
     private bool _busy, _checking, _wasReady;
     private int _failures;
     private string? _failedRenewal;
 
-    public ServerForm(DockerServer server, Action<string, string, ToolTipIcon> notify)
+    public ServerForm(LocalServer server, Action<string, string, ToolTipIcon> notify)
     {
         _server = server;
         _notify = notify;
-        _certificate = ServerAddress.ReadCertificate(server.Folder);
+        _certificate = ServerAddress.ReadCertificate(server.Certs);
         _copy = Secondary("Adresi kopyala", CopyAddress);
         _backup = Secondary("Veritabanını yedekle", () => _ = RunAsync("Yedek alınıyor", BackupAsync));
         _package = Secondary("Agent zip'i hazırla", () => _ = RunAsync("Zip hazırlanıyor", PackageAsync));
         _restart = Secondary("Yeniden başlat", Restart);
-        _https = Secondary("HTTPS'i kur", InstallHttps);
+        _empty = Secondary("Boş sunucu kur", CreateEmpty);
         BuildLayout();
         _timer.Tick += async (_, _) => await RefreshAsync();
         _timer.Start();
     }
 
-    /// <summary>Uygulama açılınca bir kez çağrılır. Sonradan kapatılan Docker kendiliğinden yeniden açılmaz.</summary>
+    /// <summary>Uygulama açılınca bir kez çağrılır. Kurulum yapılmadıysa yalnızca seçenekler gösterilir.</summary>
     public async Task BeginAsync()
     {
         await RefreshAsync();
-        if (!_state.Ready) await StartServerAsync();
+        if (_server.Installed) await StartServerAsync();
     }
 
     private Task StartServerAsync() => RunAsync("Sunucu başlatılıyor", async () =>
     {
-        await _server.StartAsync(Progress);
+        await _server.StartAsync();
         _notify("BİDADYU sunucusu hazır", "Panel açılabilir.", ToolTipIcon.Info);
         return "Sunucu hazır.";
     });
+
+    private void MainAction()
+    {
+        if (_state.Ready) OpenPanel();
+        else if (_server.Installed) _ = StartServerAsync();
+        else if (DockerImport.DockerInstalled) Import();
+        else CreateEmpty();
+    }
+
+    private void Import()
+    {
+        const string text = "Docker'daki sunucu durdurulur; kayıtlar, yüklenen paketler, ayarlar ve sertifika bu uygulamaya kopyalanır. Agent'lar kendiliğinden yeniden bağlanır.\n\nDocker'daki kayıtlar silinmez. Aktarma tamamlanmazsa eski sunucu yeniden başlatılır.";
+        if (MessageBox.Show(this, text, "Docker'daki sunucu aktarılsın mı?", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+        _ = RunAsync("Aktarma hazırlanıyor", async () =>
+        {
+            var users = await new DockerImport(_server).RunAsync(Progress);
+            _notify("Aktarma tamamlandı", "Sunucu artık Docker'sız çalışıyor.", ToolTipIcon.Info);
+            return $"Aktarma tamamlandı ({users} kullanıcı). Sunucu artık Docker'sız çalışıyor.";
+        });
+    }
+
+    private void CreateEmpty()
+    {
+        const string text = "Bu bilgisayarda kayıtsız, yeni bir sunucu kurulur. Kurumda çalışan başka bir BİDADYU sunucusu varsa devam etmeyin; kayıtlar ikiye bölünür.";
+        if (MessageBox.Show(this, text, "Boş sunucu kurulsun mu?", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return;
+        _ = RunAsync("Sunucu kuruluyor", async () =>
+        {
+            var password = await _server.CreateAsync();
+            MessageBox.Show(this, $"Kullanıcı adı: admin\nİlk şifre: {password}\n\nŞifre bir daha gösterilmez. İlk girişte değiştirmeniz istenir. Bu pencerede Ctrl+C ile kopyalayabilirsiniz.", "Sunucu kuruldu", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return "Sunucu kuruldu. Panele admin kullanıcısıyla girin.";
+        });
+    }
 
     private void Progress(string text)
     {
@@ -101,13 +133,13 @@ internal sealed class ServerForm : Form
             var ip = ServerAddress.CurrentIp();
             var sameIp = ip?.ToString() == _ip; // ağ değişirken geçici adresle sertifika üretilmesin
             _ip = ip?.ToString();
-            _certificate = ServerAddress.ReadCertificate(_server.Folder);
+            _certificate = ServerAddress.ReadCertificate(_server.Certs);
 
             _failures = state.Ready ? 0 : _failures + 1;
             if (_wasReady && _failures == 2)
             {
                 _wasReady = false;
-                _notify("BİDADYU sunucusu durdu", state.Docker ? "Panel yanıt vermiyor. Ayrıntı için simgeye çift tıklayın." : "Docker kapalı. Başlatmak için simgeye çift tıklayın.", ToolTipIcon.Warning);
+                _notify("BİDADYU sunucusu yanıt vermiyor", "Ayrıntı için simgeye çift tıklayın.", ToolTipIcon.Warning);
             }
             if (state.Ready) _wasReady = true;
             ShowState();
@@ -118,7 +150,8 @@ internal sealed class ServerForm : Form
                 _failedRenewal = key; // olmazsa her 10 saniyede bir yeniden denenmez
                 _ = RunAsync("Sertifika yenileniyor", async () =>
                 {
-                    await _server.RenewCertificateAsync(_certificate.NextNames(ServerAddress.Name, ip));
+                    var names = _certificate.NextNames(ServerAddress.Name, ip).ToList();
+                    await Task.Run(() => _server.RenewCertificate(names));
                     _failedRenewal = null;
                     return $"Sertifika yeni adres için yenilendi: {_ip ?? ServerAddress.Name}";
                 });
@@ -130,68 +163,72 @@ internal sealed class ServerForm : Form
         }
     }
 
-    private string AgentAddress => _certificate.Exists ? ServerAddress.SecureUrl : ServerAddress.Name;
-    private string PanelAddress => _certificate.Exists ? ServerAddress.SecureUrl : $"http://{ServerAddress.Name}:5173";
+    private string PanelAddress => $"https://{ServerAddress.Name}:{_server.Options.HttpsPort}";
 
     private void ShowState()
     {
-        _header.SetConnection(_state.Ready, _state.Ready ? "Çalışıyor" : _state.Docker ? "Yanıt vermiyor" : "Kapalı");
-        _main.Caption = _state.Ready ? "Paneli aç" : "Sunucuyu başlat";
+        var installed = _server.Installed;
+        _header.SetConnection(_state.Ready, !installed ? "Kurulmadı" : _state.Ready ? "Çalışıyor" : _state.Panel ? "Yanıt vermiyor" : "Kapalı");
+        _main.Caption = _state.Ready ? "Paneli aç" : installed ? "Sunucuyu başlat" : DockerImport.DockerInstalled ? "Docker'daki sunucuyu aktar" : "Bu bilgisayarı sunucu yap";
         _status.SetRows(
         [
-            new("Docker", _state.Docker ? "Açık" : "Kapalı", _state.Docker),
-            new("Panel", _state.Panel ? "Çalışıyor" : "Yanıt vermiyor", _state.Panel),
-            new("Sunucu ve veritabanı", _state.Api ? "Çalışıyor" : "Yanıt vermiyor", _state.Api),
-            new("HTTPS sertifikası", !_certificate.Exists ? "Kurulu değil" : _certificate.HasRoot ? $"{_certificate.EndsOn:dd.MM.yyyy} tarihine kadar" : "Kök anahtar (ca.key) bulunamadı", _certificate is { Exists: true, HasRoot: true }),
+            new("Panel", !installed ? "Kurulmadı" : _state.Panel ? "Çalışıyor" : "Kapalı", installed ? _state.Panel : null),
+            new("Veritabanı", !installed ? "Kurulmadı" : _state.Database ? "Çalışıyor" : "Yanıt vermiyor", installed ? _state.Database : null),
+            new("HTTPS sertifikası", !_certificate.Exists ? "Kurulumda üretilir" : _certificate.HasRoot ? $"{_certificate.EndsOn:dd.MM.yyyy} tarihine kadar" : "Kök anahtar (ca.key) bulunamadı", _certificate.Exists ? _certificate.HasRoot : null),
             new("Panel adresi", PanelAddress, null),
             new("Güncel IP", _ip ?? "Ağ bağlı değil", null),
+            new("Veri klasörü", _server.Options.Root, null),
         ]);
         SetButtons();
     }
 
     private void SetButtons()
     {
-        _backup.Enabled = _restart.Enabled = !_busy && _state.Docker;
-        _package.Enabled = !_busy;
-        _https.Visible = !_certificate.Exists;
-        _https.Enabled = !_busy && _state.Ready;
+        var installed = _server.Installed;
+        _backup.Enabled = _package.Enabled = _restart.Enabled = !_busy && installed;
+        _empty.Visible = !installed && DockerImport.DockerInstalled;
+        _empty.Enabled = !_busy;
+        _autoStart.Enabled = installed || _autoStart.Checked;
     }
 
     private async Task<string> BackupAsync()
     {
-        var file = await _server.BackupAsync();
-        return $"Yedek alındı: yedekler\\{Path.GetFileName(file)}";
+        var file = await Task.Run(_server.Backup);
+        ShowInFolder(file);
+        return $"Yedek alındı: {Path.GetFileName(file)}. İçinde kullanıcı kayıtları var, paylaşmayın.";
     }
 
     private async Task<string> PackageAsync()
     {
-        var address = AgentAddress;
+        var address = PanelAddress;
         var zip = await Task.Run(() => _server.CreateAgentZip(address));
-        Process.Start("explorer.exe", $"/select,\"{zip}\"")?.Dispose();
+        ShowInFolder(zip);
         return $"Hazır: {Path.GetFileName(zip)}. Diğer bilgisayarlara yalnızca bu dosyayı verin.";
     }
 
     private void Restart()
     {
-        if (MessageBox.Show(this, "Panel ve agent bağlantıları yaklaşık yarım dakika kesilir. Kayıtlar silinmez.", "Sunucu yeniden başlatılsın mı?", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+        if (MessageBox.Show(this, "Panel ve agent bağlantıları birkaç saniye kesilir. Kayıtlar silinmez.", "Sunucu yeniden başlatılsın mı?", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
         _ = RunAsync("Yeniden başlatılıyor", async () =>
         {
-            await _server.RestartAsync(Progress);
+            await _server.StartAsync();
             return "Sunucu yeniden başlatıldı.";
         });
     }
 
-    private void InstallHttps()
+    private void ShowInFolder(string file)
     {
-        var text = "Bu sunucu için bir kök sertifika üretilir. Ardından agent zip'ini yeniden hazırlayıp bilgisayarlara dağıtın.\n\ncerts\\ca.key dosyasını yedekleyin ve kimseyle paylaşmayın.";
-        if (File.Exists(Path.Combine(_server.Folder, "certs", "bidadyu-ca.crt")) && !_certificate.HasRoot)
-            text = "Eski kök anahtar (certs\\ca.key) bulunamadı. Yeni kök üretilirse HTTPS ile bağlanan mevcut agent'lar yeni zip kurulana kadar bağlanamaz. Yedeğiniz varsa önce onu geri koyun.\n\n" + text;
-        if (MessageBox.Show(this, text, "HTTPS kurulsun mu?", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
-        _ = RunAsync("Sertifika üretiliyor", async () =>
-        {
-            await _server.RenewCertificateAsync(_certificate.NextNames(ServerAddress.Name, ServerAddress.CurrentIp()));
-            return "HTTPS kuruldu. Agent zip'ini yeniden hazırlayın.";
-        });
+        if (!_server.Options.Trial) Process.Start("explorer.exe", $"/select,\"{file}\"")?.Dispose();
+    }
+
+    /// <summary>Çıkışta sunucu da durur; önce sorulur. İptal edilirse false döner.</summary>
+    public async Task<bool> StopForExitAsync()
+    {
+        if (_busy) return false;
+        if (_state.Panel && MessageBox.Show(this, "Uygulama kapanınca panel ve agent bağlantıları da durur. Yalnızca pencereyi kapatmak için çarpıyı kullanın.", "Sunucu durdurulsun mu?", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return false;
+        _timer.Stop();
+        await _server.StopAsync();
+        return true;
     }
 
     private void CopyAddress()
@@ -207,7 +244,7 @@ internal sealed class ServerForm : Form
         }
     }
 
-    public static void OpenPanel() => Process.Start(new ProcessStartInfo(DockerServer.PanelUrl) { UseShellExecute = true })?.Dispose();
+    public void OpenPanel() => Process.Start(new ProcessStartInfo(_server.PanelUrl) { UseShellExecute = true })?.Dispose();
 
     private void ShowResult(string text, Color color)
     {
@@ -242,7 +279,7 @@ internal sealed class ServerForm : Form
         Font = new Font("Segoe UI", 9.5F);
         BackColor = Palette.Ground;
         ForeColor = Palette.Ink;
-        ClientSize = new Size(520, 604);
+        ClientSize = new Size(520, 620);
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
@@ -257,7 +294,7 @@ internal sealed class ServerForm : Form
         var body = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 6, Padding = new Padding(20, 18, 12, 12) };
         body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        foreach (var height in new[] { 46, 226, 48, 48, 36 }) body.RowStyles.Add(new RowStyle(SizeType.Absolute, height));
+        foreach (var height in new[] { 46, 226, 48, 48, 44 }) body.RowStyles.Add(new RowStyle(SizeType.Absolute, height));
         body.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         void Wide(Control control, int row, Padding margin)
@@ -269,7 +306,7 @@ internal sealed class ServerForm : Form
         }
 
         _main.Caption = "Sunucuyu başlat";
-        _main.Click += (_, _) => { if (_state.Ready) OpenPanel(); else _ = StartServerAsync(); };
+        _main.Click += (_, _) => MainAction();
         Wide(_main, 0, new Padding(0, 0, 8, 0));
         Wide(_status, 1, new Padding(0, 12, 8, 4));
         body.Controls.Add(_copy, 0, 2);
@@ -281,9 +318,10 @@ internal sealed class ServerForm : Form
         _autoStart.Dock = DockStyle.Fill;
         _autoStart.Margin = new Padding(2, 8, 0, 0);
         _autoStart.Checked = Registry.GetValue(RunKey, RunName, null) is string saved && saved.Contains(Environment.ProcessPath!, StringComparison.OrdinalIgnoreCase);
+        if (_server.Options.Trial) _autoStart.Visible = false;
         _autoStart.CheckedChanged += (_, _) => SetAutoStart(_autoStart.Checked);
         body.Controls.Add(_autoStart, 0, 4);
-        body.Controls.Add(_https, 1, 4);
+        body.Controls.Add(_empty, 1, 4);
 
         _result.TextAlign = ContentAlignment.MiddleLeft;
         _result.AutoEllipsis = true;

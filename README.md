@@ -21,7 +21,7 @@ Adıyaman Üniversitesi Bilgi İşlem Daire Başkanlığı için bilgisayar enva
 | Sunucu | .NET 8 Web API, EF Core, SQLite, JWT |
 | Panel | React 19, TypeScript, Vite, Ant Design |
 | Agent | .NET 8 Windows Forms (sistem tepsisi) |
-| BİDADYU Sunucu | .NET 8 Windows Forms, ana bilgisayarda Docker'ı ve sunucuyu yönetir |
+| BİDADYU Sunucu | .NET 8 Windows Forms; sunucu, panel ve veritabanı tek uygulamada, Docker gerekmez |
 
 ## Docker ile çalıştırma
 
@@ -42,18 +42,31 @@ docker compose logs backend
 
 Veritabanı ve yüklenen paketler Docker volume'lerinde tutulur, konteyner yenilenince silinmez.
 
-## BİDADYU Sunucu uygulaması
+## BİDADYU Sunucu uygulaması (Docker'sız)
 
-İlk kurulumdan sonra sunucu, ana bilgisayardaki küçük bir uygulamayla yönetilebilir. EXE'yi üretin ve proje klasörünün içinden çalıştırın:
+Sunucu, panel ve veritabanı tek bir Windows uygulamasında çalışır. Önce paneli, sonra EXE'yi derleyin:
 
 ```bash
+cd src/frontend && npm ci && npm run build && cd ../..
 dotnet publish src/server/BIDADYUSunucu -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o BIDADYU-Sunucu
 ```
 
-- Açılınca Docker'ı ve sunucuyu başlatır, durursa bildirir. Sonradan kapattığınız Docker'ı kendiliğinden açmaz.
-- Bilgisayar adı veya IP değişince, kök sertifikayı değiştirmeden sunucu sertifikasını yeniler. Windows'un IP ayarına dokunmaz.
-- **Veritabanını yedekle:** Sunucu çalışırken `yedekler/` klasörüne doğrulanmış bir kopya yazar. Yedekte kullanıcı kayıtları bulunur, paylaşmayın. Yüklenen paketler yedeğe girmez.
-- **Agent zip'i hazırla:** Diğer bilgisayarlara verilecek dosyayı `BIDADYU-Agent-LAN-Package/` klasöründe oluşturur. Klasörde `BIDADYUAgent.exe` bulunmalıdır.
+- **İlk açılış:** Docker'daki sunucuyu aktarır veya boş sunucu kurar. Kurumda yalnızca bir sunucu çalışmalıdır.
+- **Aktarma:** Kayıtlar, paketler, oturum anahtarı ve `certs/` kopyalanır. Docker'daki veriler silinmez, sunucu yalnızca durdurulur. Aktarma tamamlanmazsa yeniden başlatılır.
+- **Veriler:** `C:\ProgramData\BIDADYU Sunucu` klasöründedir; sunucuyu kuran kullanıcı ve yöneticiler dışında kimse okuyamaz. `sunucu\certs\ca.key` dosyasını yedekleyin, kaybolursa bütün agent'lara yeni zip dağıtmak gerekir.
+- **Kapılar:** 5443 (HTTPS), 5173 (HTTP) ve 5000 (HTTPS kullanmayan agent'lar). İlk açılışta Windows Güvenlik Duvarı sorarsa kullandığınız ağ türüne izin verin.
+- **Çalışma süresi:** Pencereyi kapatmak sunucuyu durdurmaz; simge menüsündeki "Sunucuyu durdur ve çık" durdurur. Windows oturumu kapanınca da durur.
+- **Agent zip'i:** `BIDADYUAgent.exe`, uygulamayla aynı klasörde olmalıdır.
+- Bilgisayar adı veya IP değişince sunucu sertifikası, kök değişmeden kendiliğinden yenilenir.
+
+Docker'a geri dönmek için uygulamadan çıkın ve aşağıdakileri çalıştırın. Aktarmadan sonra eklenen kayıtlar Docker'da bulunmaz:
+
+```bash
+docker update --restart always bidadyu-backend bidadyu-frontend
+docker start bidadyu-backend bidadyu-frontend
+```
+
+`--deneme <klasör>` ile açılan kopya ayrı veri ve kapılar (+10000) kullanır, ağdan erişilemez.
 
 ## Şifre sıfırlama ve reCAPTCHA
 

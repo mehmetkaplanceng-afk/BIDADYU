@@ -9,7 +9,6 @@ namespace BIDADYUSunucu;
 internal static class ServerAddress
 {
     public static string Name => Dns.GetHostName().ToLowerInvariant() + ".local";
-    public static string SecureUrl => $"https://{Name}:5443";
 
     /// <summary>İnternete giden kartın iç ağ IP'si; Docker ve WSL'in sanal kartları seçilmez.</summary>
     public static IPAddress? CurrentIp()
@@ -29,9 +28,8 @@ internal static class ServerAddress
 
     private static bool IsPrivate(IPAddress ip) => ip.GetAddressBytes() is var b && (b[0] == 10 || (b[0] == 172 && b[1] is >= 16 and < 32) || (b[0] == 192 && b[1] == 168));
 
-    public static CertificateState ReadCertificate(string folder)
+    public static CertificateState ReadCertificate(string certs)
     {
-        var certs = Path.Combine(folder, "certs");
         var hasRoot = File.Exists(Path.Combine(certs, "ca.key")) && File.Exists(Path.Combine(certs, "bidadyu-ca.crt"));
         try
         {
