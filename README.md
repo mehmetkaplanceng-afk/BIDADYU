@@ -25,9 +25,13 @@ BİDADYU, Adıyaman Üniversitesi Bilgi İşlem Daire Başkanlığı için geli�
     <td width="50%"><img src="docs/ekran/bilgisayarlar.png" alt="Bilgisayar listesi ve durumları"></td>
     <td width="50%"><img src="docs/ekran/talepler.png" alt="Destek talepleri listesi"></td>
   </tr>
+</table>
+
+<table>
   <tr>
-    <td width="50%"><img src="docs/ekran/demirbaslar.png" alt="Demirbaş envanteri"></td>
-    <td width="50%" align="center"><img src="docs/ekran/agent.png" alt="Kullanıcının arıza bildirdiği agent penceresi" height="300"> <img src="docs/ekran/mobil.png" alt="Telefonda destek talepleri" height="300"></td>
+    <td width="56%"><img src="docs/ekran/demirbaslar.png" alt="Demirbaş envanteri"></td>
+    <td width="26%"><img src="docs/ekran/agent.png" alt="Kullanıcının arıza bildirdiği agent penceresi"></td>
+    <td width="18%"><img src="docs/ekran/mobil.png" alt="Telefonda destek talepleri"></td>
   </tr>
 </table>
 
