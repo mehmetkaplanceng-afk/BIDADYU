@@ -138,7 +138,19 @@ app.Use(async (context, next) =>
 app.UseAuthorization();
 
 app.MapControllers();
-app.MapGet("/health", () => Results.Ok(new { status = "Healthy" }));
+// Veritabanı okunamıyorsa da sağlıksız sayılır
+app.MapGet("/health", async (ApplicationDbContext db, CancellationToken cancellationToken) =>
+{
+    try
+    {
+        await db.Users.AnyAsync(cancellationToken);
+        return Results.Ok(new { status = "Healthy" });
+    }
+    catch (Exception ex) when (ex is not OperationCanceledException)
+    {
+        return Results.Json(new { status = "Unhealthy" }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
 
 // Apply migrations automatically on startup
 using (var scope = app.Services.CreateScope())

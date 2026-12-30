@@ -21,6 +21,7 @@ Adıyaman Üniversitesi Bilgi İşlem Daire Başkanlığı için bilgisayar enva
 | Sunucu | .NET 8 Web API, EF Core, SQLite, JWT |
 | Panel | React 19, TypeScript, Vite, Ant Design |
 | Agent | .NET 8 Windows Forms (sistem tepsisi) |
+| BİDADYU Sunucu | .NET 8 Windows Forms, ana bilgisayarda Docker'ı ve sunucuyu yönetir |
 
 ## Docker ile çalıştırma
 
@@ -40,6 +41,19 @@ docker compose logs backend
 ```
 
 Veritabanı ve yüklenen paketler Docker volume'lerinde tutulur, konteyner yenilenince silinmez.
+
+## BİDADYU Sunucu uygulaması
+
+İlk kurulumdan sonra sunucu, ana bilgisayardaki küçük bir uygulamayla yönetilebilir. EXE'yi üretin ve proje klasörünün içinden çalıştırın:
+
+```bash
+dotnet publish src/server/BIDADYUSunucu -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o BIDADYU-Sunucu
+```
+
+- Açılınca Docker'ı ve sunucuyu başlatır, durursa bildirir. Sonradan kapattığınız Docker'ı kendiliğinden açmaz.
+- Bilgisayar adı veya IP değişince, kök sertifikayı değiştirmeden sunucu sertifikasını yeniler. Windows'un IP ayarına dokunmaz.
+- **Veritabanını yedekle:** Sunucu çalışırken `yedekler/` klasörüne doğrulanmış bir kopya yazar. Yedekte kullanıcı kayıtları bulunur, paylaşmayın. Yüklenen paketler yedeğe girmez.
+- **Agent zip'i hazırla:** Diğer bilgisayarlara verilecek dosyayı `BIDADYU-Agent-LAN-Package/` klasöründe oluşturur. Klasörde `BIDADYUAgent.exe` bulunmalıdır.
 
 ## Şifre sıfırlama ve reCAPTCHA
 

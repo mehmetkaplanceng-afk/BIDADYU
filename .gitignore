@@ -34,3 +34,7 @@ certs/
 
 # Panelden yüklenen paketler
 src/backend/BIDADYUManagement.Api/wwwroot/storage/
+
+# Sunucu uygulaması ve aldığı veritabanı yedekleri
+BIDADYU-Sunucu/
+yedekler/
