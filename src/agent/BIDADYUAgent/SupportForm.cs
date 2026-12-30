@@ -38,7 +38,14 @@ public class SupportForm : Form
 
         _statusTimer.Tick += async (_, _) => await FetchCurrentTicketStatus();
         _statusTimer.Start();
-        _ = FetchCurrentTicketStatus();
+    }
+
+    /// <summary>Pencere kapalıyken durum yalnızca bildirim için, daha seyrek sorulur.</summary>
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        base.OnVisibleChanged(e);
+        _statusTimer.Interval = Visible ? 5000 : 30000;
+        if (Visible) _ = FetchCurrentTicketStatus();
     }
 
     private void BuildLayout()
@@ -286,7 +293,8 @@ public class SupportForm : Form
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        if (e.CloseReason == CloseReason.UserClosing)
+        // Görev Yöneticisi'nin kapatma isteği de pencereyi yalnızca gizler; yoksa pencere bir daha açılamaz
+        if (e.CloseReason is CloseReason.UserClosing or CloseReason.TaskManagerClosing)
         {
             e.Cancel = true;
             Hide(); // X düğmesi uygulamayı kapatmaz, saat yanındaki simge kalır

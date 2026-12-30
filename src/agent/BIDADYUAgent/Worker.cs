@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 
@@ -32,6 +33,7 @@ public class Worker : BackgroundService
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         LoadSettings();
+        NetworkChange.NetworkAddressChanged += (_, _) => _network = null;
         _logger.LogInformation($"[BIDADYU AGENT BAŞLATILDI] Cihaz ID: #{_appSettings.DeviceId.Substring(0, 8).ToUpper()}");
 
         while (!stoppingToken.IsCancellationRequested)
@@ -104,9 +106,12 @@ public class Worker : BackgroundService
         File.WriteAllText(_settingsPath, json);
     }
 
-    /// <summary>Sunucuya giden bağlantının kullandığı ağ kartının IP ve MAC adresi.</summary>
+    private (string Ip, string Mac)? _network;
+
+    /// <summary>Sunucuya giden bağlantının kullandığı ağ kartının IP ve MAC adresi. Ağ değişene kadar saklanır.</summary>
     private (string Ip, string Mac) GetNetworkIdentity()
     {
+        if (_network is { } known) return known;
         try
         {
             var server = new Uri(_appSettings.ServerUrl);
@@ -117,11 +122,12 @@ public class Worker : BackgroundService
             var adapter = NetworkInterface.GetAllNetworkInterfaces()
                 .FirstOrDefault(n => n.GetIPProperties().UnicastAddresses.Any(a => a.Address.Equals(ip)));
             var mac = adapter?.GetPhysicalAddress().GetAddressBytes() ?? [];
-            return (ip.ToString(), string.Join(":", mac.Select(b => b.ToString("X2"))));
+            _network = (ip.ToString(), string.Join(":", mac.Select(b => b.ToString("X2"))));
+            return _network.Value;
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Ağ bilgisi okunamadı.");
+            if (!_offline) _logger.LogWarning("Ağ bilgisi okunamadı: {Message}", ex.Message);
             return ("", "");
         }
     }
@@ -157,7 +163,7 @@ public class Worker : BackgroundService
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Kayıt hatası.");
+            ReportFailure(ex);
         }
     }
 
@@ -180,6 +186,12 @@ public class Worker : BackgroundService
             };
 
             var response = await _httpClient.PostAsJsonAsync($"{_appSettings.ServerUrl}/api/Agent/heartbeat", req);
+
+            if (_offline)
+            {
+                _offline = false;
+                _logger.LogWarning("Sunucu bağlantısı yeniden kuruldu.");
+            }
 
             if (response.IsSuccessStatusCode)
             {
@@ -212,22 +224,51 @@ public class Worker : BackgroundService
                 await ScanAndReportInventoryAsync();
                 await ReportHardwareAsync();
                 _lastInventoryScan = DateTime.UtcNow;
+                _network = null; // ağ değişikliği bildirimi kaçmış olabilir
             }
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Heartbeat hatası.");
+            ReportFailure(ex);
         }
     }
 
     private DateTime _lastInventoryScan = DateTime.MinValue;
 
+    private bool _offline;
+
+    /// <summary>Bağlantı kesikken her denemede değil, yalnızca ilkinde günlüğe yazar.</summary>
+    private void ReportFailure(Exception ex)
+    {
+        if (ex is not (HttpRequestException or TaskCanceledException)) _logger.LogError(ex, "Sunucuyla iletişim hatası.");
+        else if (!_offline) _logger.LogWarning("Sunucuya ulaşılamıyor ({Server}): {Message}", _appSettings.ServerUrl, ex.GetBaseException().Message);
+        _offline = true;
+    }
+
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private static readonly TimeSpan ResendAfter = TimeSpan.FromHours(6);
+    private readonly Dictionary<string, (string Hash, DateTime At)> _reports = [];
+
+    /// <summary>Sunucunun bildiği içerik değişmediyse göndermez; 6 saatte bir yine de tazeler.</summary>
+    private async Task ReportAsync(string path, object payload)
+    {
+        var body = JsonSerializer.SerializeToUtf8Bytes(payload, JsonOptions);
+        // Bilgisayar yeniden kaydolunca anahtar değişir ve her şey baştan gönderilir
+        var hash = _appSettings.Token + Convert.ToHexString(SHA256.HashData(body));
+        if (_reports.TryGetValue(path, out var last) && last.Hash == hash && DateTime.UtcNow - last.At < ResendAfter) return;
+
+        using var content = new ByteArrayContent(body);
+        content.Headers.ContentType = new("application/json");
+        using var response = await _httpClient.PostAsync($"{_appSettings.ServerUrl}/api/Agent/{path}", content);
+        if (response.IsSuccessStatusCode) _reports[path] = (hash, DateTime.UtcNow);
+        else _logger.LogWarning("{Path} bilgisi kaydedilmedi: {Status}", path, (int)response.StatusCode);
+    }
+
     private async Task ReportHardwareAsync()
     {
         try
         {
-            using var response = await _httpClient.PostAsJsonAsync($"{_appSettings.ServerUrl}/api/Agent/hardware", HardwareInfo.Read());
-            if (!response.IsSuccessStatusCode) _logger.LogWarning("Donanım bilgisi kaydedilmedi: {Status}", (int)response.StatusCode);
+            await ReportAsync("hardware", HardwareInfo.Read());
         }
         catch (Exception ex)
         {
@@ -288,11 +329,7 @@ public class Worker : BackgroundService
             _httpClient.DefaultRequestHeaders.Clear();
             _httpClient.DefaultRequestHeaders.Add("X-Agent-Token", _appSettings.Token);
 
-            var response = await _httpClient.PostAsJsonAsync($"{_appSettings.ServerUrl}/api/Agent/inventory", new { SoftwareList = softwareList });
-            if (response.IsSuccessStatusCode)
-            {
-                _logger.LogInformation("Yazılım envanteri sunucuya başarıyla bildirildi!");
-            }
+            await ReportAsync("inventory", new { SoftwareList = softwareList });
         }
         catch (Exception ex)
         {

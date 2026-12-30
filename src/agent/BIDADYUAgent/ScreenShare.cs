@@ -3,7 +3,6 @@ using System.Drawing.Imaging;
 using System.Net;
 using System.Net.Http.Json;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
 using Microsoft.Extensions.Options;
 
 namespace BIDADYUAgent;
@@ -22,6 +21,7 @@ public sealed class ScreenShare(ILogger<ScreenShare> logger, IHttpClientFactory 
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        var offline = false;
         while (!stoppingToken.IsCancellationRequested)
         {
             try
@@ -32,6 +32,7 @@ public sealed class ScreenShare(ILogger<ScreenShare> logger, IHttpClientFactory 
                     continue;
                 }
                 using var response = await SendAsync(HttpMethod.Get, "wait", null, stoppingToken);
+                offline = false;
                 if (response.StatusCode == HttpStatusCode.OK)
                 {
                     var request = await response.Content.ReadFromJsonAsync<ScreenRequest>(stoppingToken);
@@ -47,7 +48,8 @@ public sealed class ScreenShare(ILogger<ScreenShare> logger, IHttpClientFactory 
             }
             catch (Exception ex)
             {
-                logger.LogWarning("Ekran izleme bağlantısı kurulamadı: {Message}", ex.Message);
+                if (!offline) logger.LogWarning("Ekran izleme bağlantısı kurulamadı: {Message}", ex.GetBaseException().Message);
+                offline = true;
                 await Task.Delay(Retry, stoppingToken);
             }
         }
@@ -91,15 +93,13 @@ public sealed class ScreenShare(ILogger<ScreenShare> logger, IHttpClientFactory 
 
     private async Task StreamAsync(Guid id, CancellationToken cancellationToken)
     {
-        var last = Array.Empty<byte>();
+        using var capture = new ScreenCapture();
         while (true)
         {
-            var frame = ScreenCapture.Take();
-            var hash = frame == null ? [] : SHA256.HashData(frame);
-            var changed = frame != null && !hash.AsSpan().SequenceEqual(last);
-            last = hash;
+            var frame = capture.Take();
+            var changed = frame is { Length: > 0 };
 
-            using var content = new ByteArrayContent(changed ? frame! : []);
+            using var content = new ByteArrayContent(frame ?? []);
             using var response = await SendAsync(HttpMethod.Post, $"{id}/frame?blocked={(frame == null ? "true" : "false")}&screens={Screen.AllScreens.Length}", content, cancellationToken);
             if (!response.IsSuccessStatusCode) return; // izleyen kapattı
             await Task.Delay(changed ? 100 : 300, cancellationToken);
@@ -240,7 +240,8 @@ public sealed class ScreenShare(ILogger<ScreenShare> logger, IHttpClientFactory 
     }
 }
 
-internal static class ScreenCapture
+/// <summary>Ekran değişmediyse küçültme ve JPEG adımlarını atlar; bitmap'ler izleme boyunca yeniden kullanılır.</summary>
+internal sealed class ScreenCapture : IDisposable
 {
     private const int MaxWidth = 1600;
     /// <summary>Son görüntünün alındığı ekran; uzaktan tıklamalar buna göre yerleştirilir</summary>
@@ -248,30 +249,76 @@ internal static class ScreenCapture
 
     private static readonly ImageCodecInfo Jpeg = ImageCodecInfo.GetImageEncoders().First(c => c.FormatID == ImageFormat.Jpeg.Guid);
 
-    /// <summary>Farenin bulunduğu ekranın JPEG görüntüsü; ekran kilitliyken veya izin penceresi açıkken null.</summary>
-    public static byte[]? Take()
+    private Bitmap? _current, _previous, _small;
+    private bool _hasPrevious;
+
+    /// <summary>Farenin bulunduğu ekranın JPEG görüntüsü; önceki görüntüyle aynıysa boş, ekran kilitliyken veya izin penceresi açıkken null.</summary>
+    public byte[]? Take()
     {
         try
         {
             var area = Area = Screen.FromPoint(Cursor.Position).Bounds;
-            using var full = new Bitmap(area.Width, area.Height, PixelFormat.Format24bppRgb);
-            using (var g = Graphics.FromImage(full))
+            if (_current?.Size != area.Size)
+            {
+                Dispose();
+                _current = new Bitmap(area.Width, area.Height, PixelFormat.Format32bppRgb);
+                _previous = new Bitmap(area.Width, area.Height, PixelFormat.Format32bppRgb);
+            }
+            using (var g = Graphics.FromImage(_current!))
             {
                 g.CopyFromScreen(area.Location, Point.Empty, area.Size);
                 DrawPointer(g, area.Location);
             }
 
+            if (_hasPrevious && Same(_current!, _previous!)) return [];
+
+            var frame = _current!;
             var scale = Math.Min(1f, (float)MaxWidth / area.Width);
-            using var small = scale < 1 ? new Bitmap(full, (int)(area.Width * scale), (int)(area.Height * scale)) : null;
+            if (scale < 1)
+            {
+                _small ??= new Bitmap((int)(area.Width * scale), (int)(area.Height * scale), PixelFormat.Format32bppRgb);
+                using var g = Graphics.FromImage(_small);
+                g.DrawImage(_current!, 0, 0, _small.Width, _small.Height);
+                frame = _small;
+            }
             using var quality = new EncoderParameters(1) { Param = [new EncoderParameter(Encoder.Quality, 60L)] };
             using var stream = new MemoryStream();
-            (small ?? full).Save(stream, Jpeg, quality);
+            frame.Save(stream, Jpeg, quality);
+            (_current, _previous) = (_previous, _current);
+            _hasPrevious = true;
             return stream.ToArray();
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or ExternalException or ArgumentException)
         {
+            _hasPrevious = false; // engel kalkınca görüntü yeniden gönderilir
             return null;
         }
+    }
+
+    private static unsafe bool Same(Bitmap a, Bitmap b)
+    {
+        var area = new Rectangle(Point.Empty, a.Size);
+        var x = a.LockBits(area, ImageLockMode.ReadOnly, a.PixelFormat);
+        var y = b.LockBits(area, ImageLockMode.ReadOnly, b.PixelFormat);
+        try
+        {
+            var length = x.Stride * x.Height;
+            return new ReadOnlySpan<byte>((void*)x.Scan0, length).SequenceEqual(new ReadOnlySpan<byte>((void*)y.Scan0, length));
+        }
+        finally
+        {
+            a.UnlockBits(x);
+            b.UnlockBits(y);
+        }
+    }
+
+    public void Dispose()
+    {
+        _current?.Dispose();
+        _previous?.Dispose();
+        _small?.Dispose();
+        _current = _previous = _small = null;
+        _hasPrevious = false;
     }
 
     private static void DrawPointer(Graphics g, Point origin)

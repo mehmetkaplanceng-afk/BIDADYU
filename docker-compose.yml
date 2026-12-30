@@ -1,9 +1,17 @@
+# Günlükler diski doldurmasın
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   backend:
     build:
       context: .
       dockerfile: src/backend/Dockerfile
     container_name: bidadyu-backend
+    logging: *logging
     ports:
       - "5000:5000"
     volumes:
@@ -11,6 +19,7 @@ services:
       - bidadyu-packages:/app/wwwroot/storage
     environment:
       - ASPNETCORE_ENVIRONMENT=Production
+      - DOTNET_gcServer=0 # tek sunuculu küçük kurulumda bellek kullanımını düşürür
       - ConnectionStrings__DefaultConnection=Data Source=/app/data/bidadyu.db
       - JwtSettings__Secret=${JWT_SECRET:?.env dosyasında JWT_SECRET tanımlı değil (.env.example dosyasına bakın)}
       - Admin__InitialPassword=${ADMIN_INITIAL_PASSWORD:-}
@@ -30,6 +39,7 @@ services:
       context: .
       dockerfile: src/frontend/Dockerfile
     container_name: bidadyu-frontend
+    logging: *logging
     ports:
       - "5173:80"
       - "5443:443" # Sertifika üretilince açılır, README'de "HTTPS" bölümüne bakın

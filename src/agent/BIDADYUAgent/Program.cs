@@ -1,14 +1,35 @@
 using BIDADYUAgent;
+using System.Runtime.InteropServices;
 using Microsoft.Extensions.Options;
+
+// Aynı oturumda tek kopya çalışır; ikinci kez açılınca çalışan kopyanın penceresi öne gelir
+EventWaitHandle showSignal;
+try
+{
+    showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\BIDADYUAgent", out var isFirst);
+    if (!isFirst)
+    {
+        AllowSetForegroundWindow(-1);
+        showSignal.Set();
+        return;
+    }
+}
+catch (UnauthorizedAccessException)
+{
+    return; // çalışan kopya yönetici olarak açılmış
+}
 
 // Windows Forms + Background Service birlikte çalışacak şekilde Application başlatılır
 Application.EnableVisualStyles();
 Application.SetCompatibleTextRenderingDefault(false);
 
-var builder = Host.CreateApplicationBuilder(args);
+// Varsayılanlar konsol günlüğü ile dosya izleyicileri de açar; burada yalnızca uyarılar Windows olay günlüğüne yazılır
+var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings { Args = args });
+builder.Configuration.AddJsonFile(Path.Combine(AppContext.BaseDirectory, "appsettings.json"), optional: true);
+builder.Logging.SetMinimumLevel(LogLevel.Warning).AddEventLog();
 builder.Services.Configure<AppSettings>(builder.Configuration.GetSection("AppSettings"));
 builder.Services.AddHttpClient();
-builder.Services.ConfigureHttpClientDefaults(http => http.ConfigurePrimaryHttpMessageHandler(ServerTrust.CreateHandler));
+builder.Services.ConfigureHttpClientDefaults(http => http.ConfigurePrimaryHttpMessageHandler(ServerTrust.CreateHandler).RemoveAllLoggers());
 builder.Services.AddHostedService<Worker>();
 builder.Services.AddHostedService<ScreenShare>();
 
@@ -18,10 +39,7 @@ var host = builder.Build();
 SupportForm? supportForm = null;
 NotifyIcon? trayIcon = null;
 
-var hostTask = host.RunAsync();
-
-// Kısa bekleme — AppSettings yüklenip Token oluşana kadar
-await Task.Delay(1500);
+await host.StartAsync(); // ayarlar bu sırada yüklenir
 
 var appSettings = host.Services.GetRequiredService<IOptions<AppSettings>>().Value;
 var httpClient = host.Services.GetRequiredService<IHttpClientFactory>().CreateClient();
@@ -83,6 +101,7 @@ var trayThread = new Thread(() =>
     contextMenu.Items.Add("Çıkış", null, (s, e) =>
     {
         trayIcon.Visible = false;
+        showSignal.Dispose(); // kapanış sürerken yeniden açılırsa yeni kopya başlayabilsin
         host.StopAsync();
         Application.Exit();
     });
@@ -94,6 +113,8 @@ var trayThread = new Thread(() =>
     };
 
     OpenMainWindow();
+    var ui = new WindowsFormsSynchronizationContext();
+    ThreadPool.RegisterWaitForSingleObject(showSignal, (_, _) => ui.Post(_ => OpenMainWindow(), null), null, Timeout.Infinite, executeOnlyOnce: false);
     trayIcon.ShowBalloonTip(2000, "BİDADYU Agent çalışıyor",
         "Arıza bildirmek veya program istemek için saatin yanındaki simgeye çift tıklayın.", ToolTipIcon.Info);
 
@@ -104,4 +125,6 @@ trayThread.SetApartmentState(ApartmentState.STA);
 trayThread.IsBackground = true;
 trayThread.Start();
 
-await hostTask;
+await host.WaitForShutdownAsync();
+
+[DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int processId);
