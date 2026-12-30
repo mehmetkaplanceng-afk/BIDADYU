@@ -1,46 +1,68 @@
 # BİDADYU
 
-Adıyaman Üniversitesi Bilgi İşlem Daire Başkanlığı için bilgisayar envanteri, uzaktan yazılım dağıtımı ve destek talebi yönetimi.
+**Üniversitedeki bilgisayarları, destek taleplerini ve demirbaşları tek ekrandan yönetin.**
 
-![Bilgisayarlar sayfası](src/frontend/src/assets/frontendbidady.png)
+BİDADYU, Adıyaman Üniversitesi Bilgi İşlem Daire Başkanlığı için geliştirilen bir uç nokta ve bilgi işlem yönetim sistemidir. Bilgisayarlara kurulan küçük bir agent, sunucu ve web panelinden oluşur. Kayıtlar kurumun kendi bilgisayarında kalır.
+
+![Genel bakış: çevrimiçi bilgisayarlar, bekleyen talepler ve müdahale gerekenler](docs/ekran/genel.png)
+
+<sub>Ekran görüntülerindeki kayıtlar örnek veridir.</sub>
 
 ## Neler yapar
 
-- **Bilgisayarlar:** Agent kurulu makinelerin durumu, sistem bilgisi ve kurulu yazılımları. Yeni makineler yönetici onayından sonra sisteme katılır.
-- **Dağıtımlar:** `.msi`, `.exe` ve `.zip` paketlerini seçilen bilgisayarlara sessizce kurar veya yalnızca kopyalar.
-- **Destek talepleri:** Kullanıcılar sistem tepsisindeki agent üzerinden arıza kaydı veya program talebi açar; telefonla gelenleri personel kaydeder. Talebe öncelik, sorumlu ve not eklenir.
-- **Envanter:** Yazıcı, monitör, ağ cihazı gibi demirbaşlar; zimmet, yer, garanti ve bakım geçmişi. Excel listesi CSV olarak içe alınabilir.
-- **Sarf malzemeler:** Toner, kablo gibi malzemelerin giriş ve çıkışı, alt sınır uyarısı.
-- **Lisanslar:** Bitiş tarihi ve kaç bilgisayarda kurulu olduğu.
-- **Mobil:** Telefonda talepler, bilgisayarlar ve agent onayı kullanılabilir. HTTPS ile sunulduğunda ana ekrana uygulama olarak kurulur.
+| | |
+| --- | --- |
+| **Bilgisayarlar** | Durum, donanım ve kurulu yazılımlar. Yeni makineler yönetici onayından sonra katılır. |
+| **Destek talepleri** | Kullanıcı agent'tan arıza bildirir veya program ister. Talebe öncelik, sorumlu ve not eklenir. |
+| **Uzaktan destek** | Kullanıcının izniyle ekran izleme, fare ve klavye kontrolü, bilgisayar sesi. |
+| **Yazılım dağıtımı** | `.msi`, `.exe` ve `.zip` paketlerini seçilen bilgisayarlara sessizce kurar. |
+| **Demirbaş envanteri** | Yazıcı, monitör, ağ cihazı; zimmet, yer, garanti ve bakım geçmişi. CSV ile içe alma. |
+| **Sarf malzeme ve lisans** | Stok giriş çıkışı, alt sınır uyarısı, lisans bitişi ve kurulu sayısı. |
+| **Mobil** | Telefonda talepler, bilgisayarlar ve agent onayı. HTTPS ile ana ekrana uygulama olarak kurulur. |
 
-## Bileşenler
+<table>
+  <tr>
+    <td width="50%"><img src="docs/ekran/bilgisayarlar.png" alt="Bilgisayar listesi ve durumları"></td>
+    <td width="50%"><img src="docs/ekran/talepler.png" alt="Destek talepleri listesi"></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/ekran/demirbaslar.png" alt="Demirbaş envanteri"></td>
+    <td width="50%" align="center"><img src="docs/ekran/agent.png" alt="Kullanıcının arıza bildirdiği agent penceresi" height="300"> <img src="docs/ekran/mobil.png" alt="Telefonda destek talepleri" height="300"></td>
+  </tr>
+</table>
+
+## Nasıl çalışır
+
+```mermaid
+flowchart LR
+  A["Agent<br/>kullanıcı bilgisayarları"] -->|"HTTPS: durum, envanter, talepler"| S["BİDADYU Sunucu"]
+  P["Web paneli<br/>bilgisayar ve telefon"] -->|HTTPS| S
+  S --> D[("SQLite<br/>veritabanı")]
+  S --> Y["Günlük yedek"]
+```
 
 | Bölüm | Teknoloji |
 | --- | --- |
 | Sunucu | .NET 8 Web API, EF Core, SQLite, JWT |
 | Panel | React 19, TypeScript, Vite, Ant Design |
 | Agent | .NET 8 Windows Forms (sistem tepsisi) |
-| BİDADYU Sunucu | .NET 8 Windows Forms; sunucu, panel ve veritabanı tek uygulamada, Docker gerekmez |
+| BİDADYU Sunucu | .NET 8 Windows Forms; sunucu, panel ve veritabanı tek uygulamada |
 
-## Docker ile çalıştırma
+## Güvenlik ve süreklilik
 
-1. `.env.example` dosyasını `.env` adıyla kopyalayın ve `JWT_SECRET` için en az 32 karakterlik rastgele bir değer yazın. (`BASLAT_DOCKER_SERVISLER.bat` bu dosyayı yoksa kendisi oluşturur.)
-2. Servisleri başlatın:
+- **Kullanıcının izni:** Ekran, kontrol ve ses için ayrı ayrı sorulur. Görüntü, ses ve basılan tuşlar kaydedilmez, mikrofon açılmaz.
+- **Yetki ve kayıt:** Rollere göre yetki, hatalı denemede hesap kilidi, giriş ve uzaktan destek kaydı.
+- **Agent güncelleme:** Yeni sürüm önce tek bilgisayarda denenir. Sunucuya bağlanamazsa eski sürüm çalışmaya devam eder.
+- **Yedek ve taşıma:** Günlük yedek alınır. Sunucu yedekten kurulabilir veya başka bilgisayara taşınabilir; agent'lar aynı ağdaki yeni sunucuyu bulur.
 
-   ```bash
-   docker compose up --build -d
-   ```
+## Hızlı başlangıç
 
-3. Paneli açın: `http://localhost:5173`
+1. [BİDADYU Sunucu uygulamasını derleyin](#bidadyu-sunucu-uygulaması-dockersız), açın ve **Boş sunucu kur** düğmesine basın.
+2. Gösterilen şifreyle panele `admin` olarak girin; ilk girişte şifreyi değiştirmeniz istenir.
+3. **Agent zip'i hazırla** düğmesiyle oluşan dosyayı bilgisayarlara dağıtın.
+4. Panelde **Bilgisayarlar** sayfasından yeni bilgisayarları onaylayın.
 
-İlk kurulumda kullanıcı adı `admin`'dir. `ADMIN_INITIAL_PASSWORD` boş bırakıldıysa şifre üretilir ve loga bir kez yazılır:
-
-```bash
-docker compose logs backend
-```
-
-Veritabanı ve yüklenen paketler Docker volume'lerinde tutulur, konteyner yenilenince silinmez.
+Docker kullanmak isterseniz [Docker ile çalıştırma](#docker-ile-çalıştırma) bölümüne bakın.
 
 ## BİDADYU Sunucu uygulaması (Docker'sız)
 
@@ -93,6 +115,25 @@ docker start bidadyu-backend bidadyu-frontend
 
 `--deneme <klasör>` ile açılan kopya ayrı veri ve kapılar (+10000) kullanır, ağdan erişilemez. `--deneme2 <klasör>` ikinci bir kopya açar (+20000); taşıma tek bilgisayarda böyle denenebilir.
 
+## Docker ile çalıştırma
+
+1. `.env.example` dosyasını `.env` adıyla kopyalayın ve `JWT_SECRET` için en az 32 karakterlik rastgele bir değer yazın. (`BASLAT_DOCKER_SERVISLER.bat` bu dosyayı yoksa kendisi oluşturur.)
+2. Servisleri başlatın:
+
+   ```bash
+   docker compose up --build -d
+   ```
+
+3. Paneli açın: `http://localhost:5173`
+
+İlk kurulumda kullanıcı adı `admin`'dir. `ADMIN_INITIAL_PASSWORD` boş bırakıldıysa şifre üretilir ve loga bir kez yazılır:
+
+```bash
+docker compose logs backend
+```
+
+Veritabanı ve yüklenen paketler Docker volume'lerinde tutulur, konteyner yenilenince silinmez.
+
 ## Şifre sıfırlama ve reCAPTCHA
 
 İkisi de panelin **Ayarlar** sayfasından açılır; sayfayı yalnızca SuperAdmin görür. Şifre ve gizli anahtar veritabanında `JWT_SECRET` ile şifrelenir; `JWT_SECRET` değişirse yeniden girilir.
@@ -142,9 +183,9 @@ API belgesi yalnızca geliştirmede açıktır: `http://localhost:5000/swagger`
 
 ## Agent ayarı
 
-`BIDADYUAgent.exe` ile aynı klasördeki `server_ip.txt` dosyasına sunucunun IP adresini yazın. Adres değişirse yalnızca bu dosyayı güncelleyin.
+Uygulamanın hazırladığı zip'te gereken her şey vardır: `BIDADYUAgent.exe`, `server_ip.txt` (sunucunun adresi) ve `bidadyu-ca.crt` (kök sertifika). Üçü aynı klasörde durmalıdır.
 
-![Agent penceresi](src/frontend/src/assets/agentbidady.png)
+Agent ilk açılışta aynı klasöre `agentSettings.json` yazar. Bu dosya bilgisayarın kimliğidir: silinirse bilgisayar yeniden onay bekler, başka bilgisayara kopyalanmamalıdır.
 
 ## Lisans ve Telif Hakkı
 
