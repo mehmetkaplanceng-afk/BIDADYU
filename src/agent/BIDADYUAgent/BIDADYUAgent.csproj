@@ -1,11 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk.Worker">
 
   <PropertyGroup>
+    <!-- Pencere uygulaması: açılışta konsol penceresi çıkmaz. Hatalar Windows Olay Görüntüleyicisi'ne yazılır. -->
+    <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWindowsForms>true</UseWindowsForms>
-    <Version>1.4.0</Version>
+    <Version>1.4.1</Version>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <UserSecretsId>dotnet-BIDADYUAgent-250d702c-a524-42bf-b469-ca4d83ce0b73</UserSecretsId>
   </PropertyGroup>

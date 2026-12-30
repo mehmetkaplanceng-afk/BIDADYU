@@ -57,15 +57,17 @@ var trayThread = new Thread(() =>
         trayIcon.ShowBalloonTip(4000, title, message, ToolTipIcon.Info);
     });
 
+    void OpenMainWindow()
+    {
+        supportForm.Show();
+        supportForm.WindowState = FormWindowState.Normal;
+        supportForm.Activate();
+    }
+
     var contextMenu = new ContextMenuStrip();
     contextMenu.Items.Add("Destek formunu aç", null, (s, e) =>
     {
-        if (supportForm != null)
-        {
-            supportForm.Show();
-            supportForm.WindowState = FormWindowState.Normal;
-            supportForm.Activate();
-        }
+        OpenMainWindow();
     });
     contextMenu.Items.Add("-");
     contextMenu.Items.Add("Bilgisayar bilgisi", null, (s, e) =>
@@ -78,13 +80,6 @@ var trayThread = new Thread(() =>
             "BİDADYU Agent", MessageBoxButtons.OK, MessageBoxIcon.Information);
     });
     contextMenu.Items.Add("-");
-    var consoleMenuItem = new ToolStripMenuItem("Konsol penceresini göster veya gizle");
-    consoleMenuItem.Click += (s, e) =>
-    {
-        ConsoleHelper.ToggleConsole();
-    };
-    contextMenu.Items.Add(consoleMenuItem);
-    contextMenu.Items.Add("-");
     contextMenu.Items.Add("Çıkış", null, (s, e) =>
     {
         trayIcon.Visible = false;
@@ -95,14 +90,10 @@ var trayThread = new Thread(() =>
     trayIcon.ContextMenuStrip = contextMenu;
     trayIcon.DoubleClick += (s, e) =>
     {
-        if (supportForm != null)
-        {
-            supportForm.Show();
-            supportForm.WindowState = FormWindowState.Normal;
-            supportForm.Activate();
-        }
+        OpenMainWindow();
     };
 
+    OpenMainWindow();
     trayIcon.ShowBalloonTip(2000, "BİDADYU Agent çalışıyor",
         "Arıza bildirmek veya program istemek için saatin yanındaki simgeye çift tıklayın.", ToolTipIcon.Info);
 
