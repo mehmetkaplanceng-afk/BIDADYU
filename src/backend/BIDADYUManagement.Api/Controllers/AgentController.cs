@@ -248,12 +248,15 @@ public class AgentController : ControllerBase
         if (agent == null || agent.RegistrationStatus != AgentRegistrationStatus.Approved) return Unauthorized("Geçersiz Agent simgesi.");
         var text = request.Message?.Trim();
         if (string.IsNullOrEmpty(text) || text.Length > 2000) return BadRequest(new { Message = "Açıklama girin (en fazla 2000 karakter)." });
+        if (request.ReporterName?.Length > 100 || request.ReporterContact?.Length > 100) return BadRequest(new { Message = "Ad ve iletişim bilgisi en fazla 100 karakter olabilir." });
 
         var notification = new BIDADYUManagement.Domain.Entities.System.Notification
         {
             Id = Guid.NewGuid(),
             Title = request.TicketType == "HardwareIssue" ? $"Arıza kaydı: {agent.Computer.Hostname}" : $"Program talebi: {agent.Computer.Hostname}",
             Message = text,
+            ReporterName = string.IsNullOrWhiteSpace(request.ReporterName) ? null : request.ReporterName.Trim(),
+            ReporterContact = string.IsNullOrWhiteSpace(request.ReporterContact) ? null : request.ReporterContact.Trim(),
             Category = request.TicketType != "HardwareIssue" ? TicketCategories.Software
                 : request.Category != null && TicketCategories.All.ContainsKey(request.Category) ? request.Category : null,
             Type = request.TicketType == "HardwareIssue" ? BIDADYUManagement.Domain.Enums.NotificationType.Warning : BIDADYUManagement.Domain.Enums.NotificationType.Info,
@@ -318,6 +321,9 @@ public class CreateAgentTicketRequest
     public string TicketType { get; set; } = "HardwareIssue"; // HardwareIssue, SoftwareRequest
     /// <summary>Arıza türü (agent 1.7.0 ve üstü)</summary>
     public string? Category { get; set; }
+    /// <summary>Agent 1.9.0 ve üstü</summary>
+    public string? ReporterName { get; set; }
+    public string? ReporterContact { get; set; }
     public string Message { get; set; } = string.Empty;
 }
 

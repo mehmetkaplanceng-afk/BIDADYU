@@ -11,6 +11,9 @@ export interface Ticket {
   priority: 'Low' | 'Normal' | 'High' | 'Urgent';
   /** TICKET_CATEGORIES anahtarı; eski agent'ların taleplerinde null */
   category: string | null;
+  /** Bildiren kişi; agent 1.9.0 öncesinde null */
+  reporterName: string | null;
+  reporterContact: string | null;
   assignedToId: string | null;
   assignedTo: string | null;
   assignedToMe: boolean;

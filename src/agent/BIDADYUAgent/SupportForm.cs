@@ -9,7 +9,7 @@ namespace BIDADYUAgent;
 public class SupportForm : Form
 {
     private const int MaxMessage = 2000;
-    private const int CategoryHeight = 110;
+    private const int CategoryHeight = 104;
 
     private readonly HttpClient _httpClient;
     private readonly AppSettings _appSettings;
@@ -29,7 +29,10 @@ public class SupportForm : Form
     private RowStyle _categoryHeight = null!;
     private float _fullCategoryHeight; // ekran ölçeğine göre büyütülmüş değer, gizlenirken saklanır
     private readonly Label _question = new();
-    private readonly TextBox _message = new();
+    private readonly MessageBoxText _message = new();
+    private readonly TextBox _name = new() { PlaceholderText = "Adınız ve soyadınız", AccessibleName = "Adınız ve soyadınız" };
+    private readonly TextBox _contact = new() { PlaceholderText = "Oda veya telefon", AccessibleName = "Oda veya telefon" };
+    private RowStyle _trackerHeight = null!;
     private readonly SendButton _send = new();
     private readonly Label _result = new();
     private readonly StatusTracker _tracker = new();
@@ -80,19 +83,21 @@ public class SupportForm : Form
         {
             Dock = DockStyle.Fill,
             ColumnCount = 2,
-            RowCount = 7,
+            RowCount = 9,
             Padding = new Padding(20, 16, 20, 18),
             BackColor = Palette.Ground,
         };
         body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 104));
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 74));
         body.RowStyles.Add(_categoryHeight = new RowStyle(SizeType.Absolute, CategoryHeight));
         body.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
         body.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
         body.RowStyles.Add(new RowStyle(SizeType.Absolute, 58));
-        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
-        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 142));
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+        body.RowStyles.Add(_trackerHeight = new RowStyle(SizeType.Absolute, 48)); // talep gelince büyür
 
         _issue.Dock = DockStyle.Fill;
         _issue.Margin = new Padding(0, 0, 6, 0);
@@ -140,10 +145,6 @@ public class SupportForm : Form
         body.SetColumnSpan(_question, 2);
 
         _message.Dock = DockStyle.Fill;
-        _message.Multiline = true;
-        _message.AcceptsReturn = true;
-        _message.ScrollBars = ScrollBars.Vertical;
-        _message.BorderStyle = BorderStyle.None;
         _message.MaxLength = MaxMessage;
         _message.BackColor = Color.White;
         _message.ForeColor = Palette.Ink;
@@ -155,29 +156,52 @@ public class SupportForm : Form
         body.Controls.Add(box, 0, 3);
         body.SetColumnSpan(box, 2);
 
+        var who = new Label { Text = "Size nasıl ulaşalım?", Dock = DockStyle.Fill, Margin = Padding.Empty, TextAlign = ContentAlignment.BottomLeft, Font = new Font("Segoe UI Semibold", 10F) };
+        body.Controls.Add(who, 0, 4);
+        body.SetColumnSpan(who, 2);
+        var saved = ContactInfo.Load();
+        body.Controls.Add(Field(_name, saved.Name, new Padding(0, 6, 6, 0), 5), 0, 5);
+        body.Controls.Add(Field(_contact, saved.Contact, new Padding(6, 6, 0, 0), 6), 1, 5);
+
         _send.Dock = DockStyle.Fill;
         _send.Margin = new Padding(0, 12, 0, 0);
-        _send.TabIndex = 5;
+        _send.TabIndex = 7;
         _send.Click += async (_, _) => await SendTicketAsync();
-        body.Controls.Add(_send, 0, 4);
+        body.Controls.Add(_send, 0, 6);
         body.SetColumnSpan(_send, 2);
 
         _result.Dock = DockStyle.Fill;
         _result.Margin = Padding.Empty;
         _result.TextAlign = ContentAlignment.MiddleLeft;
         _result.Font = new Font("Segoe UI", 9F);
-        body.Controls.Add(_result, 0, 5);
+        body.Controls.Add(_result, 0, 7);
         body.SetColumnSpan(_result, 2);
 
         _tracker.Dock = DockStyle.Fill;
         _tracker.Margin = Padding.Empty;
-        body.Controls.Add(_tracker, 0, 6);
+        body.Controls.Add(_tracker, 0, 8);
         body.SetColumnSpan(_tracker, 2);
 
         Controls.Add(body);
         Controls.Add(_header);
         UpdateQuestion();
         ResumeLayout(true);
+    }
+
+    private static RoundedPanel Field(TextBox input, string text, Padding margin, int tabIndex)
+    {
+        input.Dock = DockStyle.Fill;
+        input.BorderStyle = BorderStyle.None;
+        input.MaxLength = ContactInfo.MaxLength;
+        input.BackColor = Color.White;
+        input.ForeColor = Palette.Ink;
+        input.Text = text;
+        var box = new RoundedPanel { Dock = DockStyle.Fill, Margin = margin, Padding = new Padding(12, 9, 10, 6), TabIndex = tabIndex, Cursor = Cursors.IBeam };
+        box.Controls.Add(input);
+        box.Click += (_, _) => input.Focus();
+        input.GotFocus += (_, _) => box.Highlighted = true;
+        input.LostFocus += (_, _) => box.Highlighted = false;
+        return box;
     }
 
     private void LoadIcon()
@@ -243,6 +267,13 @@ public class SupportForm : Form
             _message.Focus();
             return;
         }
+        var contact = new ContactInfo(_name.Text.Trim(), _contact.Text.Trim());
+        if (contact.Name.Length == 0 || contact.Contact.Length == 0)
+        {
+            ShowResult(contact.Name.Length == 0 ? "Adınızı ve soyadınızı yazın." : "Oda numaranızı veya telefonunuzu yazın.", Palette.Bad);
+            (contact.Name.Length == 0 ? _name : _contact).Focus();
+            return;
+        }
         if (string.IsNullOrEmpty(_appSettings.Token))
         {
             ShowResult("Bu bilgisayar henüz Bilgi İşlem tarafından onaylanmadı. Onaylanınca gönderebilirsiniz.", Palette.Bad);
@@ -258,11 +289,14 @@ public class SupportForm : Form
             {
                 TicketType = _issue.Checked ? "HardwareIssue" : "SoftwareRequest",
                 Category = _issue.Checked ? category?.Key : null,
-                Message = text
+                Message = text,
+                ReporterName = contact.Name,
+                ReporterContact = contact.Contact
             });
             using var response = await _httpClient.SendAsync(request);
             if (response.IsSuccessStatusCode)
             {
+                contact.Save();
                 _message.Clear();
                 foreach (var button in _categories) button.Checked = false;
                 _send.Caption = SendButton.DefaultCaption;
@@ -293,7 +327,7 @@ public class SupportForm : Form
     private void SetSending(bool sending)
     {
         _send.Loading = sending;
-        _message.ReadOnly = sending;
+        _message.ReadOnly = _name.ReadOnly = _contact.ReadOnly = sending;
         _issue.Enabled = _software.Enabled = _categoryRow.Enabled = !sending;
     }
 
@@ -321,6 +355,7 @@ public class SupportForm : Form
             var result = await response.Content.ReadFromJsonAsync<TicketStatusResponse>();
             if (result is not { HasTicket: true }) return;
 
+            _trackerHeight.Height = LogicalToDeviceUnits(108);
             _tracker.SetTicket(result);
             if (result.Status == _lastTicketStatus) return;
 

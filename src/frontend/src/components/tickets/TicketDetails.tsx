@@ -8,6 +8,7 @@ import { PRIORITIES, TICKET_CATEGORIES, categoryLabel } from '../../lib/tickets'
 import api from '../../services/api';
 import type { Assignee, Ticket, TicketComment } from '../../services/types';
 import { LoadError, Loading } from '../Page';
+import { CopyText } from '../ui/bits';
 import { Timeline } from '../inventory/Timeline';
 
 /** Arıza türü, öncelik, sorumlu ve notlar */
@@ -37,6 +38,8 @@ export const TicketDetails: React.FC<{ ticket: Ticket }> = ({ ticket }) => {
   return (
     <>
       <dl className="facts">
+        {ticket.reporterName && (<><dt>Bildiren</dt><dd>{ticket.reporterName}</dd></>)}
+        {ticket.reporterContact && (<><dt>Oda veya telefon</dt><dd><CopyText value={ticket.reporterContact} /></dd></>)}
         {ticket.type !== 'Info' && (
           <>
             <dt>Arıza türü</dt>

@@ -34,7 +34,7 @@ export const TicketsPage: React.FC = () => {
         (t) =>
           (!owner || (owner === 'ben' ? t.assignedToMe : !t.assignedToId)) &&
           (!kind || (kind === 'program' ? t.type === 'Info' : t.type !== 'Info' && (kind === 'ariza' || t.category === kind))) &&
-          (!search || matches(t.message, search) || matches(ticketHost(t, hosts ?? []) ?? t.title, search)),
+          (!search || matches(t.message, search) || matches(t.reporterName, search) || matches(ticketHost(t, hosts ?? []) ?? t.title, search)),
       ),
     [all, hosts, kind, search, owner],
   );
@@ -148,7 +148,7 @@ export const TicketsPage: React.FC = () => {
                   </span>
                   <span>
                     <span className="two-lines">{t.message}</span>
-                    <span className="cell-sub">{ticketKind(t)}{t.commentCount > 0 && `, ${t.commentCount} not`}</span>
+                    <span className="cell-sub">{ticketKind(t)}{t.reporterName && t.entityId && `, ${t.reporterName}`}{t.commentCount > 0 && `, ${t.commentCount} not`}</span>
                   </span>
                 </button>
               ),

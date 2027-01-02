@@ -32,7 +32,7 @@ export const MobileTickets: React.FC = () => {
     (t) =>
       (status === 'tumu' || (status === 'acik' ? t.status !== 'Completed' : t.status === status)) &&
       (!mine || t.assignedToMe) &&
-      (matches(t.message, search) || matches(ticketHost(t, hosts) ?? '', search)),
+      (matches(t.message, search) || matches(t.reporterName, search) || matches(ticketHost(t, hosts) ?? '', search)),
   );
 
   const advance = async (ticket: Ticket) => {
@@ -96,6 +96,7 @@ export const MobileTickets: React.FC = () => {
             <span>
               <strong className="two-lines">{t.message}</strong>
               <small>{ticketKind(t)}{ticketHost(t, hosts) && `, ${ticketHost(t, hosts)}`}</small>
+              {t.reporterName && t.entityId && <small>{[t.reporterName, t.reporterContact].filter(Boolean).join(', ')}</small>}
               <small>{[timeAgo(t.createdAt), t.assignedTo].filter(Boolean).join(', ')} <PriorityTag ticket={t} /></small>
             </span>
           </button>

@@ -95,6 +95,8 @@ dotnet publish src/server/BIDADYUSunucu -c Release -r win-x64 --self-contained t
 
 Arıza türü agent 1.7.0 ve üstünde seçilir. Eski agent'lardan gelen talebin türü panelden seçilebilir.
 
+Agent 1.9.0 ve üstü talebi gönderenin adını ve oda veya telefonunu ister, bir sonraki talep için hatırlar. Bu bilgiler talepte saklanır ve panel kullanıcılarına görünür; kurumun aydınlatma metninde belirtilmelidir.
+
 ### Program kurma hizmeti
 
 Agent oturumdaki kullanıcının yetkisiyle çalışır; yönetici izni isteyen programları kuramaz. Bunun için bilgisayara bir kez program kurma hizmeti kurulur (agent 1.8.0 ve üstü):

@@ -38,8 +38,8 @@ internal sealed class ChoiceCard : RadioButton
 
         const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis;
         TextRenderer.DrawText(g, _glyph, _icon, new Point(S(14), S(14)), Palette.Action, TextFormatFlags.NoPadding);
-        TextRenderer.DrawText(g, Text, _title, new Rectangle(S(14), S(46), Width - S(24), S(24)), Palette.Ink, flags);
-        TextRenderer.DrawText(g, _description, _small, new Rectangle(S(14), S(70), Width - S(24), S(40)), Palette.Muted, flags);
+        TextRenderer.DrawText(g, Text, _title, new Rectangle(S(46), S(15), Width - S(84), S(24)), Palette.Ink, flags);
+        TextRenderer.DrawText(g, _description, _small, new Rectangle(S(14), S(45), Width - S(24), S(20)), Palette.Muted, flags);
 
         var ring = new RectangleF(Width - S(32), S(16), S(17), S(17));
         using var pen = new Pen(Checked ? Palette.Action : Palette.Muted, 1.6f * s);
@@ -91,6 +91,48 @@ internal sealed class CategoryButton : RadioButton
     }
 }
 
+/// <summary>Kaydırma çubuğu yalnızca yazı sığmayınca görünen çok satırlı kutu</summary>
+internal sealed class MessageBoxText : TextBox
+{
+    private const int LineCount = 0xBA; // EM_GETLINECOUNT
+    private bool _checking;
+
+    public MessageBoxText()
+    {
+        Multiline = true;
+        AcceptsReturn = true;
+        BorderStyle = BorderStyle.None;
+    }
+
+    protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); CheckScrollBar(); }
+    protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); CheckScrollBar(); }
+
+    /// <summary>Çubuğu değiştirmek pencereyi yeniden oluşturur; bu yüzden süren tuş işlemi bittikten sonra yapılır.</summary>
+    private void CheckScrollBar()
+    {
+        if (_checking || !IsHandleCreated) return;
+        _checking = true;
+        BeginInvoke(() =>
+        {
+            try
+            {
+                var lines = (int)SendMessage(Handle, LineCount, 0, 0);
+                var bars = lines * TextRenderer.MeasureText("Ağ", Font).Height > ClientSize.Height ? ScrollBars.Vertical : ScrollBars.None;
+                if (bars == ScrollBars) return;
+                ScrollBars = bars;
+                ScrollToCaret();
+            }
+            finally
+            {
+                _checking = false;
+            }
+        });
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern nint SendMessage(nint window, int message, nint wParam, nint lParam);
+}
+
 /// <summary>Son talebin üç aşaması</summary>
 internal sealed class StatusTracker : Control
 {
@@ -129,7 +171,7 @@ internal sealed class StatusTracker : Control
 
         if (_ticket == null)
         {
-            TextRenderer.DrawText(g, "Henüz talep göndermediniz.\nGönderdiğiniz son talebin durumu burada görünür.", _small, ClientRectangle, Palette.Muted,
+            TextRenderer.DrawText(g, "Gönderdiğiniz son talebin durumu burada görünür.", _small, ClientRectangle, Palette.Muted,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
             return;
         }
@@ -137,12 +179,12 @@ internal sealed class StatusTracker : Control
         var created = DateTime.SpecifyKind(_ticket.CreatedAt, DateTimeKind.Utc).ToLocalTime();
         string date = created.ToString("d MMMM HH:mm", new System.Globalization.CultureInfo("tr-TR"));
         var dateSize = TextRenderer.MeasureText(g, date, _small, Size.Empty, TextFormatFlags.NoPadding);
-        TextRenderer.DrawText(g, "Son talebiniz", _title, new Point(S(16), S(12)), Palette.Ink, TextFormatFlags.NoPadding);
-        TextRenderer.DrawText(g, date, _small, new Point(Width - S(16) - dateSize.Width, S(14)), Palette.Muted, TextFormatFlags.NoPadding);
-        TextRenderer.DrawText(g, _ticket.Message.ReplaceLineEndings(" "), _small, new Rectangle(S(16), S(36), Width - S(32), S(20)), Palette.Muted, line);
+        TextRenderer.DrawText(g, "Son talebiniz", _title, new Point(S(16), S(9)), Palette.Ink, TextFormatFlags.NoPadding);
+        TextRenderer.DrawText(g, date, _small, new Point(Width - S(16) - dateSize.Width, S(11)), Palette.Muted, TextFormatFlags.NoPadding);
+        TextRenderer.DrawText(g, _ticket.Message.ReplaceLineEndings(" "), _small, new Rectangle(S(16), S(30), Width - S(32), S(18)), Palette.Muted, line);
 
         float column = (Width - S(32)) / 3f;
-        float y = S(82);
+        float y = S(66);
         float r = 11 * s;
         float CenterOf(int i) => S(16) + column * (i + 0.5f);
         for (int i = 0; i < 2; i++)
@@ -171,7 +213,7 @@ internal sealed class StatusTracker : Control
             else if (done)
                 TextRenderer.DrawText(g, "\uE73E", _check, Rectangle.Round(circle), Palette.OnAction,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-            TextRenderer.DrawText(g, Steps[i], i == Current ? _title : _small, new Rectangle((int)(x - column / 2), S(100), (int)column, S(24)),
+            TextRenderer.DrawText(g, Steps[i], i == Current ? _title : _small, new Rectangle((int)(x - column / 2), S(81), (int)column, S(22)),
                 i == Current ? Palette.Ink : Palette.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
         }
     }

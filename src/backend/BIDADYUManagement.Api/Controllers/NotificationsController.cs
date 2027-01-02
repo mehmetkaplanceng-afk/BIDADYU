@@ -40,6 +40,8 @@ public class NotificationsController : ControllerBase
                 n.CreatedAt,
                 n.Priority,
                 n.Category,
+                n.ReporterName,
+                n.ReporterContact,
                 n.AssignedToId,
                 AssignedToMe = n.AssignedToId != null && n.AssignedToId == me,
                 AssignedTo = _context.Users.Where(u => u.Id == n.AssignedToId).Select(u => u.FirstName + " " + u.LastName).FirstOrDefault(),
@@ -138,10 +140,11 @@ public class NotificationsController : ControllerBase
             EntityType = computer == null ? null : "Computer",
             EntityId = computer?.Id.ToString(),
             Priority = request.Priority,
-            Category = request.IsSoftware ? TicketCategories.Software : request.Category
+            Category = request.IsSoftware ? TicketCategories.Software : request.Category,
+            ReporterName = string.IsNullOrWhiteSpace(request.Requester) ? null : request.Requester.Trim()
         };
         _context.Notifications.Add(ticket);
-        AddHistory(ticket.Id, "Talebi personel kaydetti." + (computer != null && !string.IsNullOrWhiteSpace(request.Requester) ? $" Bildiren: {request.Requester.Trim()}" : ""));
+        AddHistory(ticket.Id, "Talebi personel kaydetti.");
         await _context.AssignByCategoryAsync(ticket);
         await _context.SaveChangesAsync();
         return Ok(new { ticket.Id });
