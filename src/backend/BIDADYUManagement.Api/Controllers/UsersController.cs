@@ -44,6 +44,8 @@ public partial class UsersController : ControllerBase
                 u.Email,
                 u.FirstName,
                 u.LastName,
+                u.Title,
+                u.Areas,
                 u.IsActive,
                 u.LastLoginAt,
                 u.MustChangePassword,
@@ -51,7 +53,11 @@ public partial class UsersController : ControllerBase
             })
             .ToListAsync();
 
-        return Ok(users);
+        return Ok(users.Select(u => new
+        {
+            u.Id, u.Username, u.Email, u.FirstName, u.LastName, u.Title, u.IsActive, u.LastLoginAt, u.MustChangePassword, u.Roles,
+            Areas = u.Areas.Split(',', StringSplitOptions.RemoveEmptyEntries)
+        }));
     }
 
     [HttpPost]
@@ -96,6 +102,7 @@ public partial class UsersController : ControllerBase
 
         _context.AddAudit(HttpContext, AuditActions.UpdateUser, nameof(Domain.Entities.Auth.User), id, $"{user.Username}, {request.Role}, {(user.IsActive ? "etkin" : "kapalı")}");
         await _context.SaveChangesAsync();
+        if (!user.IsActive || request.Role == Roles.Viewer) await _context.ReleaseTicketsAsync(id);
         return NoContent();
     }
 
@@ -133,6 +140,8 @@ public partial class UsersController : ControllerBase
         if (string.IsNullOrWhiteSpace(request.FirstName)) return BadRequest(new { Message = "Ad girin." });
         if (request.Role == Roles.SuperAdmin && !User.IsInRole(Roles.SuperAdmin))
             return Forbidden("Tam yetkiyi yalnızca tam yetkili kullanıcı verebilir.");
+        if (request.Title?.Trim().Length > 80) return BadRequest(new { Message = "Unvan en fazla 80 karakter olabilir." });
+        if (request.Areas?.Any(a => !TicketCategories.All.ContainsKey(a)) == true) return BadRequest(new { Message = "Geçersiz arıza türü." });
         var role = await _context.Roles.FirstOrDefaultAsync(r => r.Name == request.Role);
         if (role == null) return BadRequest(new { Message = "Geçerli bir yetki seçin." });
 
@@ -141,6 +150,10 @@ public partial class UsersController : ControllerBase
         user.Email = email;
         user.FirstName = request.FirstName.Trim();
         user.LastName = request.LastName?.Trim() ?? "";
+        user.Title = string.IsNullOrWhiteSpace(request.Title) ? null : request.Title.Trim();
+        // İzleyici talebe bakamaz
+        if (role.Name == Roles.Viewer) user.Areas = "";
+        else if (request.Areas != null) user.Areas = string.Join(',', request.Areas.Distinct());
         if (user.UserRoles.Count != 1 || user.UserRoles.First().RoleId != role.Id)
         {
             user.UserRoles.Clear();
@@ -173,6 +186,9 @@ public abstract class UserFields
     public string Email { get; set; } = string.Empty;
     public string FirstName { get; set; } = string.Empty;
     public string? LastName { get; set; }
+    public string? Title { get; set; }
+    /// <summary>Baktığı arıza türleri; gönderilmezse değişmez</summary>
+    public List<string>? Areas { get; set; }
     /// <summary>Roles sınıfındaki adlardan biri</summary>
     public string Role { get; set; } = string.Empty;
 }

@@ -5,7 +5,7 @@ import { setRouteParams, useRoute } from '../../hooks/useHash';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useSave } from '../../hooks/useSave';
 import { byName } from '../../lib/format';
-import { PRIORITIES } from '../../lib/tickets';
+import { PRIORITIES, TICKET_CATEGORIES } from '../../lib/tickets';
 import api from '../../services/api';
 
 /** Telefonla veya yüz yüze gelen talebi kaydeder; adresteki yeni=1 ile açılır. */
@@ -40,6 +40,15 @@ export const NewTicket: React.FC = () => {
       <Form form={form} layout="vertical" preserve={false} requiredMark={false} initialValues={{ isSoftware: false, priority: 'Normal' }} onFinish={submit}>
         <Form.Item name="isSoftware" label="Tür">
           <Radio.Group options={[{ value: false, label: 'Arıza kaydı' }, { value: true, label: 'Program talebi' }]} />
+        </Form.Item>
+        <Form.Item noStyle shouldUpdate={(a, b) => a.isSoftware !== b.isSoftware}>
+          {({ getFieldValue }) =>
+            !getFieldValue('isSoftware') && (
+              <Form.Item name="category" label="Arıza türü" extra="Talep bu türe bakan kişiye atanır." rules={[{ required: true, message: 'Arıza türünü seçin.' }]}>
+                <Select placeholder="Seçin" options={TICKET_CATEGORIES} />
+              </Form.Item>
+            )
+          }
         </Form.Item>
         <Form.Item name="message" label="Açıklama" rules={[{ required: true, whitespace: true, message: 'Açıklama girin.' }]}>
           <Input.TextArea autoFocus autoSize={{ minRows: 3 }} maxLength={2000} />

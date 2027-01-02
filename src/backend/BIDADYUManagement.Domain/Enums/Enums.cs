@@ -85,6 +85,22 @@ public static class Roles
     public const string Admins = SuperAdmin + "," + SystemAdmin;
 }
 
+/// <summary>Arıza türleri. Anahtarlar agent ve panelde de aynıdır.</summary>
+public static class TicketCategories
+{
+    public const string Software = "Software";
+
+    public static readonly IReadOnlyDictionary<string, string> All = new Dictionary<string, string>
+    {
+        ["Network"] = "Ağ ve internet",
+        ["Hardware"] = "Bilgisayar donanımı",
+        ["Printer"] = "Yazıcı",
+        [Software] = "Program ve Windows",
+        ["Account"] = "Hesap ve e-posta",
+        ["Other"] = "Diğer"
+    };
+}
+
 public static class AuditActions
 {
     // Auth

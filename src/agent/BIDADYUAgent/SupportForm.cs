@@ -9,6 +9,7 @@ namespace BIDADYUAgent;
 public class SupportForm : Form
 {
     private const int MaxMessage = 2000;
+    private const int CategoryHeight = 110;
 
     private readonly HttpClient _httpClient;
     private readonly AppSettings _appSettings;
@@ -17,8 +18,16 @@ public class SupportForm : Form
     private string _lastTicketStatus = "";
 
     private readonly HeaderPanel _header = new();
-    private readonly ChoiceCard _issue = new("\uE90F", "Arıza bildir", "Bilgisayar, yazıcı, ekran veya internet sorunu");
+    private readonly ChoiceCard _issue = new("\uE90F", "Arıza bildir", "Çalışmayan veya sorun çıkaran bir şey");
     private readonly ChoiceCard _software = new("\uE896", "Yazılım talep et", "Kurulmasını istediğiniz bir program");
+    private readonly CategoryButton[] _categories =
+    [
+        new("Network", "Ağ ve internet"), new("Hardware", "Bilgisayar donanımı"), new("Printer", "Yazıcı"),
+        new("Software", "Program ve Windows"), new("Account", "Hesap ve e-posta"), new("Other", "Diğer"),
+    ];
+    private readonly TableLayoutPanel _categoryRow = new();
+    private RowStyle _categoryHeight = null!;
+    private float _fullCategoryHeight; // ekran ölçeğine göre büyütülmüş değer, gizlenirken saklanır
     private readonly Label _question = new();
     private readonly TextBox _message = new();
     private readonly SendButton _send = new();
@@ -58,7 +67,7 @@ public class SupportForm : Form
         Font = new Font("Segoe UI", 10F);
         BackColor = Palette.Ground;
         ForeColor = Palette.Ink;
-        ClientSize = new Size(520, 652);
+        ClientSize = new Size(520, 692); // 1366x768 ekrana sığar
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
@@ -71,13 +80,14 @@ public class SupportForm : Form
         {
             Dock = DockStyle.Fill,
             ColumnCount = 2,
-            RowCount = 6,
+            RowCount = 7,
             Padding = new Padding(20, 16, 20, 18),
             BackColor = Palette.Ground,
         };
         body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 122));
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 104));
+        body.RowStyles.Add(_categoryHeight = new RowStyle(SizeType.Absolute, CategoryHeight));
         body.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
         body.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         body.RowStyles.Add(new RowStyle(SizeType.Absolute, 58));
@@ -95,12 +105,38 @@ public class SupportForm : Form
         body.Controls.Add(_issue, 0, 0);
         body.Controls.Add(_software, 1, 0);
 
+        _categoryRow.Dock = DockStyle.Fill;
+        _categoryRow.Margin = Padding.Empty;
+        _categoryRow.ColumnCount = 3;
+        _categoryRow.RowCount = 3;
+        _categoryRow.TabIndex = 2;
+        _categoryRow.AccessibleName = "Arıza türü";
+        for (int i = 0; i < 3; i++) _categoryRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 3));
+        _categoryRow.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
+        _categoryRow.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        _categoryRow.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        var caption = new Label { Text = "Arıza türü", Dock = DockStyle.Fill, Margin = Padding.Empty, TextAlign = ContentAlignment.BottomLeft, Font = new Font("Segoe UI Semibold", 10F) };
+        _categoryRow.Controls.Add(caption, 0, 0);
+        _categoryRow.SetColumnSpan(caption, 3);
+        for (int i = 0; i < _categories.Length; i++)
+        {
+            var button = _categories[i];
+            button.Dock = DockStyle.Fill;
+            button.Font = new Font("Segoe UI", 9F);
+            button.Margin = new Padding(i % 3 == 0 ? 0 : 3, 6, i % 3 == 2 ? 0 : 3, 0);
+            button.TabIndex = i + 1;
+            button.CheckedChanged += (_, _) => { if (button.Checked) ShowResult("", Palette.Muted); };
+            _categoryRow.Controls.Add(button, i % 3, 1 + i / 3);
+        }
+        body.Controls.Add(_categoryRow, 0, 1);
+        body.SetColumnSpan(_categoryRow, 2);
+
         _question.Dock = DockStyle.Fill;
         _question.Margin = Padding.Empty;
         _question.TextAlign = ContentAlignment.BottomLeft;
         _question.Font = new Font("Segoe UI Semibold", 10F);
-        _question.TabIndex = 2;
-        body.Controls.Add(_question, 0, 1);
+        _question.TabIndex = 3;
+        body.Controls.Add(_question, 0, 2);
         body.SetColumnSpan(_question, 2);
 
         _message.Dock = DockStyle.Fill;
@@ -112,30 +148,30 @@ public class SupportForm : Form
         _message.BackColor = Color.White;
         _message.ForeColor = Palette.Ink;
         _message.TabIndex = 0;
-        var box = new RoundedPanel { Dock = DockStyle.Fill, Margin = new Padding(0, 6, 0, 0), Padding = new Padding(12, 10, 6, 10), TabIndex = 3 };
+        var box = new RoundedPanel { Dock = DockStyle.Fill, Margin = new Padding(0, 6, 0, 0), Padding = new Padding(12, 10, 6, 10), TabIndex = 4 };
         box.Controls.Add(_message);
         _message.GotFocus += (_, _) => box.Highlighted = true;
         _message.LostFocus += (_, _) => box.Highlighted = false;
-        body.Controls.Add(box, 0, 2);
+        body.Controls.Add(box, 0, 3);
         body.SetColumnSpan(box, 2);
 
         _send.Dock = DockStyle.Fill;
         _send.Margin = new Padding(0, 12, 0, 0);
-        _send.TabIndex = 4;
+        _send.TabIndex = 5;
         _send.Click += async (_, _) => await SendTicketAsync();
-        body.Controls.Add(_send, 0, 3);
+        body.Controls.Add(_send, 0, 4);
         body.SetColumnSpan(_send, 2);
 
         _result.Dock = DockStyle.Fill;
         _result.Margin = Padding.Empty;
         _result.TextAlign = ContentAlignment.MiddleLeft;
         _result.Font = new Font("Segoe UI", 9F);
-        body.Controls.Add(_result, 0, 4);
+        body.Controls.Add(_result, 0, 5);
         body.SetColumnSpan(_result, 2);
 
         _tracker.Dock = DockStyle.Fill;
         _tracker.Margin = Padding.Empty;
-        body.Controls.Add(_tracker, 0, 5);
+        body.Controls.Add(_tracker, 0, 6);
         body.SetColumnSpan(_tracker, 2);
 
         Controls.Add(body);
@@ -169,6 +205,13 @@ public class SupportForm : Form
         _question.Text = _issue.Checked ? "Sorunu kısaca anlatın" : "Hangi programa ihtiyacınız var?";
         _message.PlaceholderText = _issue.Checked ? "Örneğin: Yazıcı çıktı almıyor" : "Örneğin: AutoCAD 2026";
         _message.AccessibleName = _question.Text;
+        _categoryRow.Visible = _issue.Checked;
+        if (!_issue.Checked && _categoryHeight.Height > 0)
+        {
+            _fullCategoryHeight = _categoryHeight.Height;
+            _categoryHeight.Height = 0;
+        }
+        else if (_issue.Checked && _categoryHeight.Height == 0) _categoryHeight.Height = _fullCategoryHeight;
     }
 
     private void ShowResult(string text, Color color)
@@ -187,6 +230,12 @@ public class SupportForm : Form
 
     private async Task SendTicketAsync()
     {
+        var category = _categories.FirstOrDefault(c => c.Checked);
+        if (_issue.Checked && category == null)
+        {
+            ShowResult("Önce arıza türünü seçin.", Palette.Bad);
+            return;
+        }
         string text = _message.Text.Trim();
         if (text.Length == 0)
         {
@@ -208,12 +257,14 @@ public class SupportForm : Form
             request.Content = JsonContent.Create(new
             {
                 TicketType = _issue.Checked ? "HardwareIssue" : "SoftwareRequest",
+                Category = _issue.Checked ? category?.Key : null,
                 Message = text
             });
             using var response = await _httpClient.SendAsync(request);
             if (response.IsSuccessStatusCode)
             {
                 _message.Clear();
+                foreach (var button in _categories) button.Checked = false;
                 _send.Caption = SendButton.DefaultCaption;
                 ShowResult("Talebiniz Bilgi İşlem'e ulaştı. Durumunu aşağıdan izleyebilirsiniz.", Palette.Ok);
                 _onTicketSent?.Invoke();
@@ -243,7 +294,7 @@ public class SupportForm : Form
     {
         _send.Loading = sending;
         _message.ReadOnly = sending;
-        _issue.Enabled = _software.Enabled = !sending;
+        _issue.Enabled = _software.Enabled = _categoryRow.Enabled = !sending;
     }
 
     private async Task FetchCurrentTicketStatus()

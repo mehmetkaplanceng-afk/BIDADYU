@@ -942,6 +942,11 @@ a.cell-main:hover {
   background: var(--accent-soft);
 }
 
+/* Onay penceresindeki ad uyarısı */
+.approve-note { max-width: 320px; margin: 8px 0 0; }
+.area-options.ant-checkbox-group { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+.page-alert { margin-bottom: 16px; }
+
 .role-SuperAdmin { color: var(--accent); background: var(--accent-soft); border-color: transparent; }
 .role-SystemAdmin { color: var(--info); background: var(--info-soft); border-color: transparent; }
 .role-ITOperator { color: color-mix(in srgb, var(--ok) 88%, var(--ink)); background: var(--ok-soft); border-color: transparent; }

@@ -130,6 +130,10 @@ namespace BIDADYUManagement.Infrastructure.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Areas")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
@@ -168,6 +172,9 @@ namespace BIDADYUManagement.Infrastructure.Data.Migrations
 
                     b.Property<string>("PasswordHash")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Title")
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime?>("UpdatedAt")
@@ -309,6 +316,9 @@ namespace BIDADYUManagement.Infrastructure.Data.Migrations
 
                     b.Property<Guid?>("ApprovedBy")
                         .HasColumnType("TEXT");
+
+                    b.Property<bool?>("CanInstall")
+                        .HasColumnType("INTEGER");
 
                     b.Property<Guid>("ComputerId")
                         .HasColumnType("TEXT");
@@ -1259,6 +1269,9 @@ namespace BIDADYUManagement.Infrastructure.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<Guid?>("AssignedToId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Category")
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime>("CreatedAt")

@@ -13,7 +13,7 @@ BİDADYU, Adıyaman Üniversitesi Bilgi İşlem Daire Başkanlığı için geli�
 | | |
 | --- | --- |
 | **Bilgisayarlar** | Durum, donanım ve kurulu yazılımlar. Yeni makineler yönetici onayından sonra katılır. |
-| **Destek talepleri** | Kullanıcı agent'tan arıza bildirir veya program ister. Talebe öncelik, sorumlu ve not eklenir. |
+| **Destek talepleri** | Kullanıcı agent'tan arıza türünü seçip bildirir veya program ister. Talep, o türe bakan kişiye kendiliğinden atanır. |
 | **Uzaktan destek** | Kullanıcının izniyle ekran izleme, fare ve klavye kontrolü, bilgisayar sesi. |
 | **Yazılım dağıtımı** | `.msi`, `.exe` ve `.zip` paketlerini seçilen bilgisayarlara sessizce kurar. |
 | **Demirbaş envanteri** | Yazıcı, monitör, ağ cihazı; zimmet, yer, garanti ve bakım geçmişi. CSV ile içe alma. |
@@ -86,6 +86,25 @@ dotnet publish src/server/BIDADYUSunucu -c Release -r win-x64 --self-contained t
 - **Yedekten kurma:** Yeni bilgisayarda uygulamayı açıp **Yedekten kur** düğmesine basın. Agent'lar aynı ağdaki yeni sunucuyu kendileri bulur. Eski sunucu ağda çalışıyorsa düğme kapalıdır.
 - **Agent zip'i:** `BIDADYUAgent.exe`, uygulamayla aynı klasörde olmalıdır.
 - Bilgisayar adı veya IP değişince sunucu sertifikası, kök değişmeden kendiliğinden yenilenir.
+
+### Personel ve arıza türleri
+
+1. Panelde **Kullanıcılar > Kullanıcı ekle** ile personeli ekleyin; unvanını (mühendis, programcı, tekniker, teknisyen) ve yetkisini seçin. Unvan yetki vermez.
+2. **Baktığı arıza türleri** bölümünden ağ, donanım, yazıcı gibi türleri işaretleyin. Bir türe birden çok kişi bakıyorsa talep, açık talebi en az olana gider.
+3. Türe bakan kimse yoksa talep atanmadan bekler; sayfa eksik türleri gösterir. Hesabı kapatılan kişinin açık talepleri aynı türe bakan başka birine geçer.
+
+Arıza türü agent 1.7.0 ve üstünde seçilir. Eski agent'lardan gelen talebin türü panelden seçilebilir.
+
+### Program kurma hizmeti
+
+Agent oturumdaki kullanıcının yetkisiyle çalışır; yönetici izni isteyen programları kuramaz. Bunun için bilgisayara bir kez program kurma hizmeti kurulur (agent 1.8.0 ve üstü):
+
+- **Elle:** Saatin yanındaki agent simgesine sağ tıklayıp **Program kurma hizmetini kur** seçeneğine basın ve yönetici iznini verin.
+- **Toplu:** Yönetici olarak `BIDADYUAgent.exe --hizmet-kur --sessiz` çalıştırın. Kaldırmak için `--hizmet-kaldir --sessiz`.
+
+Hizmet `C:\Program Files\BIDADYU` klasöründen SYSTEM hesabıyla çalışır ve yalnızca kurumun kök sertifikasını taşıyan sunucudan (HTTPS) program kurar. Agent'ın ayrı bir kopyasıdır: agent güncellenince kendisi güncellenmez, yenilemek için kurma komutunu yeniden çalıştırın. Hizmeti olmayan bilgisayarlar panelde ve dağıtım onayında belirtilir.
+
+İnen paketin özeti denetlenir. 60 dakikada bitmeyen kurulum durdurulur. Kurulum sürerken bilgisayar çevrimiçi kalır.
 
 ### Agent'ları güncellemek
 

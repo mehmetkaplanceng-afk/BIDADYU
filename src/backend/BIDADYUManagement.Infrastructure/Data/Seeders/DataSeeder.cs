@@ -37,6 +37,7 @@ public static class DataSeeder
             Email = string.Empty, // İlk girişten sonra panelden eklenir
             FirstName = "Sistem",
             LastName = "Yöneticisi",
+            Title = "Bilgi İşlem Daire Başkan Vekili",
             PasswordHash = BCrypt.Net.BCrypt.HashPassword(initialAdminPassword),
             IsActive = true,
             MustChangePassword = true // kurulum şifresi ilk girişte değiştirilir

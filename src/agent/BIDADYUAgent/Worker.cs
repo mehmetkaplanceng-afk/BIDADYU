@@ -1,5 +1,3 @@
-using System.Diagnostics;
-using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.NetworkInformation;
@@ -21,7 +19,7 @@ public class Worker : BackgroundService
     private UpdateOffer? _offer;
     private int _failures;
     private readonly string _settingsPath = Path.Combine(AppContext.BaseDirectory, "agentSettings.json");
-    private readonly string _tempDownloadDir = @"C:\ProgramData\BIDADYU\Downloads";
+    private readonly JobRunner _jobs;
 
     public Worker(ILogger<Worker> logger, HttpClient httpClient, IOptions<AppSettings> options, IHostApplicationLifetime lifetime)
     {
@@ -32,10 +30,8 @@ public class Worker : BackgroundService
         _updater = new Updater(logger);
         _locator = new ServerLocator(new HttpClient(ServerTrust.CreateHandler(onlyOwnRoot: true)));
 
-        if (!Directory.Exists(_tempDownloadDir))
-        {
-            Directory.CreateDirectory(_tempDownloadDir);
-        }
+        _jobs = new JobRunner(logger, new HttpClient(ServerTrust.CreateHandler()) { Timeout = Timeout.InfiniteTimeSpan }, () => (_appSettings.ServerUrl, _appSettings.Token),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BIDADYU", "indirilen"));
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -58,7 +54,7 @@ public class Worker : BackgroundService
             // Tek seferlik kopmada değil, yarım dakika ulaşılamayınca aranır
             if (_failures >= 3) UseServer(await _locator.SearchAsync(_appSettings.ServerUrl));
 
-            if (_offer is { } offer)
+            if (_offer is { } offer && !_jobs.Busy) // süren kurulum kesilmesin
             {
                 _offer = null;
                 if (await _updater.TryAsync(offer, _appSettings, stoppingToken))
@@ -228,15 +224,11 @@ public class Worker : BackgroundService
             _httpClient.DefaultRequestHeaders.Clear();
             _httpClient.DefaultRequestHeaders.Add("X-Agent-Token", _appSettings.Token);
 
+            var service = InstallerService.Ready;
             var req = new
             {
                 IpAddress = GetNetworkIdentity().Ip,
-                CpuUsagePercent = 15.0f,
-                RamUsagePercent = 40.0f,
-                DiskUsagePercent = 55.0f,
-                RamTotalMb = 16384,
-                RamFreeMb = 8000,
-                SystemUptimeSeconds = Environment.TickCount64 / 1000
+                CanInstall = service || InstallerService.IsAdministrator
             };
 
             var response = await _httpClient.PostAsJsonAsync($"{_appSettings.ServerUrl}/api/Agent/heartbeat", req);
@@ -252,14 +244,11 @@ public class Worker : BackgroundService
             {
                 var result = await response.Content.ReadFromJsonAsync<JsonElement>();
                 _offer = result.TryGetProperty("update", out var update) ? update.Deserialize<UpdateOffer>(JsonOptions) : null;
-                if (result.TryGetProperty("jobs", out var jobsArray))
+                if (result.TryGetProperty("jobs", out var jobs) && !_jobs.Busy)
                 {
-                    foreach (var job in jobsArray.EnumerateArray())
-                    {
-                        await ExecuteRealInstallationJobAsync(job);
-                        // Kurulum bittikten hemen sonra envanteri tekrar tara ve sunucuya bildir
-                        await ScanAndReportInventoryAsync();
-                    }
+                    // Hizmet varsa kurulumları o yapar; kopyalama için yönetici yetkisi gerekmez
+                    var mine = (jobs.Deserialize<List<AgentJob>>(JsonOptions) ?? []).Where(job => job.CopyOnly || !service).ToList();
+                    _jobs.Start(mine, () => _lastInventoryScan = DateTime.MinValue);
                 }
             }
             else if (response.StatusCode == System.Net.HttpStatusCode.Forbidden)
@@ -394,229 +383,5 @@ public class Worker : BackgroundService
         {
             _logger.LogError(ex, "Yazılım envanteri taranırken hata oluştu.");
         }
-    }
-
-    private string GetPropString(JsonElement element, string propName)
-    {
-        foreach (var prop in element.EnumerateObject())
-        {
-            if (string.Equals(prop.Name, propName, StringComparison.OrdinalIgnoreCase))
-            {
-                return prop.Value.ValueKind != JsonValueKind.Null ? prop.Value.GetString() ?? "" : "";
-            }
-        }
-        return "";
-    }
-
-    private async Task ExecuteRealInstallationJobAsync(JsonElement job)
-    {
-        string targetId = GetPropString(job, "targetId");
-        string action = GetPropString(job, "action");
-        string version = GetPropString(job, "version");
-        string packageId = GetPropString(job, "packageId");
-        string fileName = GetPropString(job, "fileName");
-        string silentArgs = GetPropString(job, "silentArgs");
-        string installerType = GetPropString(job, "installerType");
-
-        if (string.IsNullOrEmpty(fileName)) fileName = $"installer_{version}.msi";
-        if (string.IsNullOrEmpty(silentArgs)) silentArgs = "/qn /norestart";
-        if (string.IsNullOrEmpty(installerType)) installerType = "Msi";
-
-        bool isCopyOnly = action.Equals("CopyOnly", StringComparison.OrdinalIgnoreCase) || action == "5";
-        _logger.LogInformation($"[GÖREV ALINDI] Action={action}, TargetId={targetId}, PackageId={packageId}, File={fileName}");
-
-        await UpdateJobStatusAsync(targetId, "Downloading", "Paket bulut depodan indiriliyor ve kontroller yapılıyor...");
-
-        try
-        {
-            // 0. Disk Alanı Kontrolü (Free Space Check)
-            var drive = new DriveInfo(Path.GetPathRoot(_tempDownloadDir) ?? "C:\\");
-            long freeSpaceMb = drive.AvailableFreeSpace / (1024 * 1024);
-            _logger.LogInformation($"[DİSK KONTROLÜ] Sürücü: {drive.Name}, Boş Alan: {freeSpaceMb} MB");
-
-            if (freeSpaceMb < 500) // Minimum 500 MB boş alan şartı
-            {
-                await UpdateJobStatusAsync(targetId, "Failed", $"Yetersiz disk alanı: {freeSpaceMb} MB boş, en az 500 MB gerekli.");
-                return;
-            }
-
-            string localFilePath = Path.Combine(_tempDownloadDir, $"{Guid.NewGuid()}_{fileName}");
-
-            // 1. Gerçek İndirme Aşaması
-            if (!string.IsNullOrEmpty(packageId))
-            {
-                var downloadUrl = $"{_appSettings.ServerUrl}/api/Packages/download/{packageId}";
-                _logger.LogInformation($"[İNDİRİLİYOR] {downloadUrl} -> {localFilePath}");
-
-                using var response = await _httpClient.GetAsync(downloadUrl, HttpCompletionOption.ResponseHeadersRead);
-                response.EnsureSuccessStatusCode();
-
-                using var streamToReadFrom = await response.Content.ReadAsStreamAsync();
-                using var streamToWriteTo = File.Open(localFilePath, FileMode.Create);
-                await streamToReadFrom.CopyToAsync(streamToWriteTo);
-                
-                _logger.LogInformation($"[İNDİRME TAMAMLANDI] Dosya boyutu: {new FileInfo(localFilePath).Length} bytes");
-            }
-            else
-            {
-                await UpdateJobStatusAsync(targetId, "Failed", "Bu göreve bağlı bir paket yok.");
-                return;
-            }
-
-            // 2. Arşiv Çıkarma & Klasör Bütünlüğü (ZIP / RAR)
-            string extractedFolder = Path.Combine(_tempDownloadDir, $"Extracted_{Guid.NewGuid()}");
-            bool isArchive = fileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) || fileName.EndsWith(".rar", StringComparison.OrdinalIgnoreCase);
-
-            if (isArchive && File.Exists(localFilePath))
-            {
-                try
-                {
-                    _logger.LogInformation($"[ARŞİV ÇIKARILIYOR] Arşiv çıkarılıyor: {localFilePath} -> {extractedFolder}");
-                    ZipFile.ExtractToDirectory(localFilePath, extractedFolder);
-                    _logger.LogInformation($"[ARŞİV BAŞARIYLA ÇIKARILDI] Klasör bütünlüğü korundu.");
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning($"Arşiv çıkartılırken uyarı/hata (Standart dosya olarak işlenecek): {ex.Message}");
-                    extractedFolder = _tempDownloadDir;
-                }
-            }
-
-            // 3. Dağıtım Tipi Kontrolü (CopyOnly / Sadece Aktar vs. Silent Install)
-            if (isCopyOnly)
-            {
-                string destinationFolder = @"C:\ProgramData\BIDADYU\Deployments";
-                if (!Directory.Exists(destinationFolder)) Directory.CreateDirectory(destinationFolder);
-
-                string targetAppFolder = Path.Combine(destinationFolder, Path.GetFileNameWithoutExtension(fileName));
-                _logger.LogInformation($"[SADECE KOPYALA] Dosyalar hedef klasöre aktarılıyor: {targetAppFolder}");
-
-                if (Directory.Exists(extractedFolder) && extractedFolder != _tempDownloadDir)
-                {
-                    // Çıkarılan klasörü taşı / kopyala
-                    CopyDirectory(extractedFolder, targetAppFolder);
-                }
-                else
-                {
-                    Directory.CreateDirectory(targetAppFolder);
-                    File.Copy(localFilePath, Path.Combine(targetAppFolder, fileName), true);
-                }
-
-                await UpdateJobStatusAsync(targetId, "Success", $"Kopyalandı: {targetAppFolder}");
-            }
-            else
-            {
-                // Kurulum (Install) Modu
-                await UpdateJobStatusAsync(targetId, "Installing", "Paket hazırlandı. Sessiz kurulum başlatılıyor...");
-
-                // Çalıştırılacak executable dosyasını bul (Eğer Zip çıkarıldıysa içindeki exe/msi dosyasını ara)
-                string execTargetFile = localFilePath;
-                if (Directory.Exists(extractedFolder) && extractedFolder != _tempDownloadDir)
-                {
-                    var exeFiles = Directory.GetFiles(extractedFolder, "*.exe", SearchOption.AllDirectories);
-                    var msiFiles = Directory.GetFiles(extractedFolder, "*.msi", SearchOption.AllDirectories);
-                    
-                    if (msiFiles.Length > 0) execTargetFile = msiFiles[0];
-                    else if (exeFiles.Length > 0) execTargetFile = exeFiles[0];
-                }
-
-                _logger.LogInformation($"[KURULUM BAŞLATILIYOR] {execTargetFile} Args: {silentArgs}");
-
-                ProcessStartInfo psi;
-                bool isMsi = execTargetFile.EndsWith(".msi", StringComparison.OrdinalIgnoreCase);
-
-                if (isMsi)
-                {
-                    psi = new ProcessStartInfo
-                    {
-                        FileName = "msiexec.exe",
-                        Arguments = $"/i \"{execTargetFile}\" {(string.IsNullOrWhiteSpace(silentArgs) ? "/qn /norestart" : silentArgs)}",
-                        UseShellExecute = false,
-                        CreateNoWindow = true,
-                        RedirectStandardOutput = true,
-                        RedirectStandardError = true
-                    };
-                }
-                else
-                {
-                    string args = string.IsNullOrWhiteSpace(silentArgs) || silentArgs == "/qn /norestart" ? "/S /silent /quiet" : silentArgs;
-                    psi = new ProcessStartInfo
-                    {
-                        FileName = execTargetFile,
-                        Arguments = args,
-                        WorkingDirectory = Path.GetDirectoryName(execTargetFile) ?? _tempDownloadDir,
-                        UseShellExecute = false,
-                        CreateNoWindow = true,
-                        RedirectStandardOutput = true,
-                        RedirectStandardError = true
-                    };
-                }
-
-                using var process = Process.Start(psi);
-                if (process != null)
-                {
-                    await process.WaitForExitAsync();
-                    _logger.LogInformation($"[KURULUM BİTTİ] ExitCode: {process.ExitCode}");
-
-                    if (process.ExitCode == 0 || process.ExitCode == 3010)
-                    {
-                        await UpdateJobStatusAsync(targetId, "Success", $"Yazılım başarıyla kuruldu. (ExitCode: {process.ExitCode})");
-                    }
-                    else
-                    {
-                        string err = await process.StandardError.ReadToEndAsync();
-                        await UpdateJobStatusAsync(targetId, "Failed", $"Kurulum hata kodu ile bitti ({process.ExitCode}). {err}");
-                    }
-                }
-                else
-                {
-                    await UpdateJobStatusAsync(targetId, "Failed", "Kurulum süreci başlatılamadı.");
-                }
-            }
-
-            // Temizlik
-            try { if (File.Exists(localFilePath)) File.Delete(localFilePath); } catch { }
-            try { if (Directory.Exists(extractedFolder) && extractedFolder != _tempDownloadDir) Directory.Delete(extractedFolder, true); } catch { }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Görev yürütülürken hata oluştu.");
-            await UpdateJobStatusAsync(targetId, "Failed", $"Hata: {ex.Message}");
-        }
-    }
-
-    private static void CopyDirectory(string sourceDir, string destinationDir)
-    {
-        var dir = new DirectoryInfo(sourceDir);
-        if (!dir.Exists) throw new DirectoryNotFoundException($"Kaynak dizin bulunamadı: {dir.FullName}");
-
-        Directory.CreateDirectory(destinationDir);
-
-        foreach (FileInfo file in dir.GetFiles())
-        {
-            string targetFilePath = Path.Combine(destinationDir, file.Name);
-            file.CopyTo(targetFilePath, true);
-        }
-
-        foreach (DirectoryInfo subDir in dir.GetDirectories())
-        {
-            string newDestinationDir = Path.Combine(destinationDir, subDir.Name);
-            CopyDirectory(subDir.FullName, newDestinationDir);
-        }
-    }
-
-    private async Task UpdateJobStatusAsync(string targetId, string status, string message)
-    {
-        try
-        {
-            var payload = new { TargetId = targetId, Status = status, Message = message };
-            using var request = new HttpRequestMessage(HttpMethod.Post, $"{_appSettings.ServerUrl}/api/Deployments/target-status")
-            {
-                Content = JsonContent.Create(payload)
-            };
-            request.Headers.Add("X-Agent-Token", _appSettings.Token);
-            await _httpClient.SendAsync(request);
-        }
-        catch { }
     }
 }

@@ -25,7 +25,18 @@ export const ApproveButton: React.FC<{ computer: Computer; onDone: () => Promise
   return (
     <Popconfirm
       title={`${computer.hostname} onaylansın mı?`}
-      description={`IP ${computer.ipAddress ?? '—'}, MAC ${computer.macAddress ?? '—'}`}
+      description={
+        <>
+          IP {computer.ipAddress ?? '—'}, MAC {computer.macAddress ?? '—'}
+          {computer.sameName && (
+            <p className="approve-note">
+              {computer.sameName === 'Online'
+                ? 'Aynı adla onaylı bir bilgisayar şu an bağlı. Bu kaydı tanımıyorsanız onaylamayın.'
+                : 'Aynı adla onaylı bir kayıt var ama bağlı değil. Onaylarsanız bu bilgisayar onun yerine geçer, geçmişi korunur.'}
+            </p>
+          )}
+        </>
+      }
       okText="Onayla"
       cancelText="Vazgeç"
       onConfirm={approve}

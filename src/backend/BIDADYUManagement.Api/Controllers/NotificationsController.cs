@@ -39,6 +39,7 @@ public class NotificationsController : ControllerBase
                 n.Status,
                 n.CreatedAt,
                 n.Priority,
+                n.Category,
                 n.AssignedToId,
                 AssignedToMe = n.AssignedToId != null && n.AssignedToId == me,
                 AssignedTo = _context.Users.Where(u => u.Id == n.AssignedToId).Select(u => u.FirstName + " " + u.LastName).FirstOrDefault(),
@@ -96,6 +97,16 @@ public class NotificationsController : ControllerBase
             return BadRequest(new { Message = "Geçersiz talep durumu." });
 
         if (notification.Status != request.Status) AddHistory(id, $"Durum: {StatusText(notification.Status)} → {StatusText(request.Status)}");
+        // Talebe başlayan kişi, sorumlusu yoksa sorumlusu olur
+        if (request.Status == "InProgress" && notification.AssignedToId == null)
+        {
+            var me = User.GetUserId();
+            if ((await AssigneesAsync()).FirstOrDefault(u => u.Id == me) is { } person)
+            {
+                notification.AssignedToId = person.Id;
+                AddHistory(id, $"Sorumlu: {person.Name}");
+            }
+        }
         notification.Status = request.Status;
         notification.IsRead = true;
         if (!notification.ReadAt.HasValue) notification.ReadAt = DateTime.UtcNow;
@@ -111,6 +122,8 @@ public class NotificationsController : ControllerBase
     {
         var text = request.Message?.Trim();
         if (string.IsNullOrEmpty(text) || text.Length > 2000) return BadRequest(new { Message = "Açıklama girin (en fazla 2000 karakter)." });
+        if (!request.IsSoftware && (request.Category == null || !TicketCategories.All.ContainsKey(request.Category)))
+            return BadRequest(new { Message = "Arıza türünü seçin." });
         if (!Priorities.ContainsKey(request.Priority)) return BadRequest(new { Message = "Geçersiz öncelik." });
         var computer = request.ComputerId == null ? null : await _context.Computers.FindAsync(request.ComputerId);
         if (request.ComputerId != null && computer == null) return BadRequest(new { Message = "Bilgisayar bulunamadı." });
@@ -124,15 +137,17 @@ public class NotificationsController : ControllerBase
             Type = request.IsSoftware ? NotificationType.Info : NotificationType.Warning,
             EntityType = computer == null ? null : "Computer",
             EntityId = computer?.Id.ToString(),
-            Priority = request.Priority
+            Priority = request.Priority,
+            Category = request.IsSoftware ? TicketCategories.Software : request.Category
         };
         _context.Notifications.Add(ticket);
         AddHistory(ticket.Id, "Talebi personel kaydetti." + (computer != null && !string.IsNullOrWhiteSpace(request.Requester) ? $" Bildiren: {request.Requester.Trim()}" : ""));
+        await _context.AssignByCategoryAsync(ticket);
         await _context.SaveChangesAsync();
         return Ok(new { ticket.Id });
     }
 
-    /// <summary>Öncelik ve sorumlu; gönderilen iki değer de yazılır.</summary>
+    /// <summary>Öncelik, sorumlu ve arıza türü. Tür değişir, sorumlu aynı bırakılırsa talep yeni türe bakan kişiye geçer.</summary>
     [HttpPut("{id}")]
     [Authorize(Roles = Roles.Operators)]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdateTicketRequest request)
@@ -141,7 +156,21 @@ public class NotificationsController : ControllerBase
         if (ticket == null) return NotFound(new { Message = "Talep bulunamadı." });
         if (!Priorities.TryGetValue(request.Priority, out var priority)) return BadRequest(new { Message = "Geçersiz öncelik." });
 
-        if (ticket.AssignedToId != request.AssignedToId)
+        if (request.Category != null && !TicketCategories.All.ContainsKey(request.Category)) return BadRequest(new { Message = "Geçersiz arıza türü." });
+
+        var samePerson = ticket.AssignedToId == request.AssignedToId;
+        if (request.Category != null && ticket.Category != request.Category)
+        {
+            AddHistory(id, $"Arıza türü: {TicketCategories.All[request.Category]}");
+            ticket.Category = request.Category;
+            if (samePerson)
+            {
+                var previous = ticket.AssignedToId;
+                await _context.AssignByCategoryAsync(ticket);
+                ticket.AssignedToId ??= previous; // türe bakan yoksa sorumlu değişmez
+            }
+        }
+        if (!samePerson)
         {
             var name = request.AssignedToId == null ? null : (await AssigneesAsync()).FirstOrDefault(u => u.Id == request.AssignedToId)?.Name;
             if (request.AssignedToId != null && name == null) return BadRequest(new { Message = "Bu kişiye talep atanamaz." });
@@ -208,9 +237,9 @@ public class NotificationsController : ControllerBase
     }
 }
 
-public record CreateTicketRequest(string? Message, bool IsSoftware, Guid? ComputerId, string? Requester, string Priority = "Normal");
+public record CreateTicketRequest(string? Message, bool IsSoftware, Guid? ComputerId, string? Requester, string Priority = "Normal", string? Category = null);
 
-public record UpdateTicketRequest(string Priority, Guid? AssignedToId);
+public record UpdateTicketRequest(string Priority, Guid? AssignedToId, string? Category = null);
 
 public record TicketCommentRequest(string? Text);
 

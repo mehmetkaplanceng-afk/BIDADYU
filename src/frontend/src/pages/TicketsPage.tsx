@@ -12,7 +12,7 @@ import { usePermissions } from '../hooks/usePermissions';
 import { useRecentChanges } from '../hooks/useRecentChanges';
 import { formatDateTime, matches, parseUtc, timeAgo } from '../lib/format';
 import { setPreferences, usePreferences, type Preferences } from '../lib/preferences';
-import { TICKET_STATUSES, priorityRank, ticketHost, ticketKind } from '../lib/tickets';
+import { TICKET_CATEGORIES, TICKET_STATUSES, priorityRank, ticketHost, ticketKind } from '../lib/tickets';
 import type { Ticket } from '../services/types';
 
 export const TicketsPage: React.FC = () => {
@@ -33,7 +33,7 @@ export const TicketsPage: React.FC = () => {
       (all ?? []).filter(
         (t) =>
           (!owner || (owner === 'ben' ? t.assignedToMe : !t.assignedToId)) &&
-          (!kind || (kind === 'program') === (t.type === 'Info')) &&
+          (!kind || (kind === 'program' ? t.type === 'Info' : t.type !== 'Info' && (kind === 'ariza' || t.category === kind))) &&
           (!search || matches(t.message, search) || matches(ticketHost(t, hosts ?? []) ?? t.title, search)),
       ),
     [all, hosts, kind, search, owner],
@@ -91,12 +91,13 @@ export const TicketsPage: React.FC = () => {
           allowClear
           placeholder="Talep türü"
           aria-label="Türe göre süz"
-          style={{ minWidth: 150 }}
+          style={{ minWidth: 190 }}
           value={kind || undefined}
           onChange={(value) => setRouteParams({ tur: value ?? null })}
           options={[
-            { value: 'ariza', label: 'Arıza kaydı' },
             { value: 'program', label: 'Program talebi' },
+            { value: 'ariza', label: 'Tüm arızalar' },
+            ...TICKET_CATEGORIES.map((c) => ({ value: c.value, label: `Arıza: ${c.label}` })),
           ]}
         />
         <Select

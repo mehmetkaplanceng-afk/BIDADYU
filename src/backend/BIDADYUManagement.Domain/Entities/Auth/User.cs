@@ -9,6 +9,10 @@ public class User : SoftDeletableEntity
     public string PasswordHash { get; set; } = string.Empty;
     public string FirstName { get; set; } = string.Empty;
     public string LastName { get; set; } = string.Empty;
+    /// <summary>Kurumdaki unvan; yetki vermez</summary>
+    public string? Title { get; set; }
+    /// <summary>Baktığı arıza türleri, virgülle ayrılmış (TicketCategories)</summary>
+    public string Areas { get; set; } = string.Empty;
     public bool IsActive { get; set; } = true;
     /// <summary>Şifreyi yönetici verdiyse kullanıcı ilk girişte değiştirir</summary>
     public bool MustChangePassword { get; set; }

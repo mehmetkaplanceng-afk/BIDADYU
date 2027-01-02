@@ -5,7 +5,7 @@ import bidbLogo from '../../assets/bidb.png';
 import { useData } from '../../hooks/useData';
 import { hrefFor } from '../../hooks/useHash';
 import { usePermissions } from '../../hooks/usePermissions';
-import { roleLabel } from '../../lib/permissions';
+import { titleOrRole } from '../../lib/permissions';
 import { setPreferences } from '../../lib/preferences';
 import { Avatar } from '../ui/bits';
 import { SECTIONS } from './navigation';
@@ -61,7 +61,7 @@ export const Sidebar: React.FC<{ page: string; collapsed: boolean; canExpand: bo
         <Avatar name={name} />
         <span className="side-text">
           {name}
-          <small>{roleLabel(user.roles[0])}</small>
+          <small>{titleOrRole(user)}</small>
         </span>
       </a>
       {canExpand && (

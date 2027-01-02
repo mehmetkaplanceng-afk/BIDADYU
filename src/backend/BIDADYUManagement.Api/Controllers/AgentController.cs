@@ -5,6 +5,7 @@ using BIDADYUManagement.Infrastructure.Data;
 using BIDADYUManagement.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Cryptography;
 using System.Text;
@@ -15,6 +16,9 @@ namespace BIDADYUManagement.Api.Controllers;
 [ApiController]
 public class AgentController : ControllerBase
 {
+    public const string RegisterPolicy = "agent-register";
+    private const int MaxPending = 1000;
+
     private readonly ApplicationDbContext _context;
 
     public AgentController(ApplicationDbContext context)
@@ -24,17 +28,18 @@ public class AgentController : ControllerBase
 
     [HttpPost("register")]
     [AllowAnonymous]
+    [EnableRateLimiting(RegisterPolicy)]
     public async Task<IActionResult> Register([FromBody] AgentRegistrationRequest request)
     {
-        // For a real scenario, you'd validate a pre-shared key (PSK) here.
-        
-        // 1. Önce DeviceId ile, bulamazsa aynı Hostname (Bilgisayar Adı) ile ara (mükerrer PC engelleme)
+        if (string.IsNullOrWhiteSpace(request.DeviceId) || request.DeviceId.Length > 64 || string.IsNullOrWhiteSpace(request.Hostname) || request.Hostname.Length > 64)
+            return BadRequest(new { Message = "Bilgisayar bilgisi eksik." });
+
+        // Kayıt anonimdir: yalnızca cihaz kimliği eşleşirse var olan kayda dokunulur. Aynı adlı başka bir
+        // bilgisayar ayrı kayıt olarak onay bekler, onaylı olanın bağlantısını kesemez (ApproveAgent'a bakın).
         var agent = await _context.Agents.Include(a => a.Computer).FirstOrDefaultAsync(a => a.DeviceId == request.DeviceId);
-        if (agent == null && !string.IsNullOrEmpty(request.Hostname))
-        {
-            agent = await _context.Agents.Include(a => a.Computer).FirstOrDefaultAsync(a => a.Computer.Hostname == request.Hostname);
-        }
-        
+        if (agent == null && await _context.Agents.CountAsync(a => a.RegistrationStatus == AgentRegistrationStatus.Pending) >= MaxPending)
+            return StatusCode(StatusCodes.Status429TooManyRequests, new { Message = "Onay bekleyen çok fazla bilgisayar var." });
+
         string rawToken = Guid.NewGuid().ToString("N");
         string tokenHash = HashToken(rawToken);
 
@@ -67,8 +72,7 @@ public class AgentController : ControllerBase
         }
         else
         {
-            // Re-registration: kayıt anonim olduğu için DeviceId/Hostname'i bilen biri
-            // onaylı bir makinenin kimliğini alabilir. Bu yüzden yeni token verilen her
+            // Kayıt anonim olduğu için DeviceId'yi bilen biri onaylı bir makinenin kimliğini alabilir. Bu yüzden yeni token verilen her
             // yeniden kayıt, yönetici tekrar onaylayana kadar Pending'e düşer.
             if (agent.RegistrationStatus == AgentRegistrationStatus.Approved)
             {
@@ -117,55 +121,38 @@ public class AgentController : ControllerBase
 
         agent.LastHeartbeatAt = DateTime.UtcNow;
         agent.LastKnownIp = request.IpAddress;
+        agent.CanInstall = request.CanInstall;
         if (agent.Computer != null)
         {
             agent.Computer.Status = Domain.Enums.ComputerStatus.Online;
             if (!string.IsNullOrEmpty(request.IpAddress)) agent.Computer.IpAddress = request.IpAddress;
         }
 
-        var heartbeat = new AgentHeartbeat
-        {
-            Id = Guid.NewGuid(),
-            AgentId = agent.Id,
-            IpAddress = request.IpAddress,
-            CpuUsagePercent = request.CpuUsagePercent,
-            RamUsagePercent = request.RamUsagePercent,
-            DiskUsagePercent = request.DiskUsagePercent,
-            RamTotalMb = request.RamTotalMb,
-            RamFreeMb = request.RamFreeMb,
-            SystemUptimeSeconds = request.SystemUptimeSeconds,
-            AgentVersion = agent.AgentVersion
-        };
-
-        await _context.AgentHeartbeats.AddAsync(heartbeat);
-
-        // Here we could also check if there are pending jobs for this agent and return them.
-        // Pending veya Queued olan işleri getir
-        var pendingJobs = await _context.DeploymentJobTargets
-            .Include(t => t.Job)
-                .ThenInclude(j => j.SoftwareVersion)
-                    .ThenInclude(v => v.Packages)
-            .Where(t => t.ComputerId == agent.ComputerId && (t.Status == JobTargetStatus.Pending || t.Status == JobTargetStatus.Queued))
-            .Select(t => new
-            {
-                JobId = t.Job.Id,
-                TargetId = t.Id,
-                Action = t.Job.Action.ToString(),
-                SoftwareId = t.Job.SoftwareId,
-                Version = t.Job.SoftwareVersion != null ? t.Job.SoftwareVersion.Version : "1.0",
-                PackageId = t.Job.PackageId ?? (t.Job.SoftwareVersion != null && t.Job.SoftwareVersion.Packages.Any() ? t.Job.SoftwareVersion.Packages.FirstOrDefault()!.Id : (Guid?)null),
-                FileName = t.Job.Package != null ? t.Job.Package.FileName : (t.Job.SoftwareVersion != null && t.Job.SoftwareVersion.Packages.Any() ? t.Job.SoftwareVersion.Packages.FirstOrDefault()!.FileName : "setup.msi"),
-                SilentArgs = t.Job.Package != null ? t.Job.Package.SilentInstallArgs : (t.Job.SoftwareVersion != null && t.Job.SoftwareVersion.Packages.Any() ? t.Job.SoftwareVersion.Packages.FirstOrDefault()!.SilentInstallArgs : "/qn /norestart"),
-                InstallerType = t.Job.Package != null ? t.Job.Package.InstallerType.ToString() : "Msi"
-            })
-            .ToListAsync();
-
+        var pendingJobs = await PendingJobsAsync(agent.ComputerId);
         await _context.SaveChangesAsync();
 
         // 1.6.0 öncesi agent'lar bu alanı yok sayar
         var update = packages.OfferFor(await settings.GetAsync<AgentReleaseSettings>(), agent.ComputerId, agent.AgentVersion);
         return Ok(new { Jobs = pendingJobs, Update = update == null ? null : new { update.Version, update.Sha256, update.Size } });
     }
+
+    /// <summary>Program kurma hizmetinin işleri. Kopyalama işlerini kullanıcının agent'ı yapar.</summary>
+    [HttpPost("jobs")]
+    [AllowAnonymous]
+    public async Task<IActionResult> Jobs([FromHeader(Name = "X-Agent-Token")] string? token)
+    {
+        if (string.IsNullOrEmpty(token)) return Unauthorized();
+        var tokenHash = HashToken(token);
+        var agent = await _context.Agents.FirstOrDefaultAsync(a => a.ApiTokenHash == tokenHash && a.IsActive && a.RegistrationStatus == AgentRegistrationStatus.Approved);
+        if (agent == null) return Unauthorized();
+        return Ok(new { Jobs = (await PendingJobsAsync(agent.ComputerId)).Where(j => j.Action != nameof(DeploymentAction.CopyOnly)) });
+    }
+
+    private Task<List<AgentJob>> PendingJobsAsync(Guid computerId) => _context.DeploymentJobTargets
+        .Where(t => t.ComputerId == computerId && (t.Status == JobTargetStatus.Pending || t.Status == JobTargetStatus.Queued) && t.Job.Package != null)
+        .OrderBy(t => t.Job.CreatedAt)
+        .Select(t => new AgentJob(t.Id, t.Job.Action.ToString(), t.Job.PackageId, t.Job.Package!.FileName, t.Job.Package.SilentInstallArgs, t.Job.Package.InstallerType.ToString(), t.Job.Package.Sha256Hash))
+        .ToListAsync();
 
     [HttpPost("inventory")]
     [AllowAnonymous]
@@ -258,13 +245,17 @@ public class AgentController : ControllerBase
         string tokenHash = HashToken(token);
         var agent = await _context.Agents.Include(a => a.Computer).FirstOrDefaultAsync(a => a.ApiTokenHash == tokenHash && a.IsActive);
 
-        if (agent == null) return Unauthorized("Geçersiz Agent simgesi.");
+        if (agent == null || agent.RegistrationStatus != AgentRegistrationStatus.Approved) return Unauthorized("Geçersiz Agent simgesi.");
+        var text = request.Message?.Trim();
+        if (string.IsNullOrEmpty(text) || text.Length > 2000) return BadRequest(new { Message = "Açıklama girin (en fazla 2000 karakter)." });
 
         var notification = new BIDADYUManagement.Domain.Entities.System.Notification
         {
             Id = Guid.NewGuid(),
             Title = request.TicketType == "HardwareIssue" ? $"Arıza kaydı: {agent.Computer.Hostname}" : $"Program talebi: {agent.Computer.Hostname}",
-            Message = request.Message,
+            Message = text,
+            Category = request.TicketType != "HardwareIssue" ? TicketCategories.Software
+                : request.Category != null && TicketCategories.All.ContainsKey(request.Category) ? request.Category : null,
             Type = request.TicketType == "HardwareIssue" ? BIDADYUManagement.Domain.Enums.NotificationType.Warning : BIDADYUManagement.Domain.Enums.NotificationType.Info,
             EntityType = "Computer",
             EntityId = agent.ComputerId.ToString(),
@@ -273,6 +264,7 @@ public class AgentController : ControllerBase
         };
 
         await _context.Notifications.AddAsync(notification);
+        await _context.AssignByCategoryAsync(notification);
         await _context.SaveChangesAsync();
 
         return Ok(new { Message = "Talebiniz başarıyla yönetime iletildi!", NotificationId = notification.Id });
@@ -317,11 +309,15 @@ public class AgentController : ControllerBase
     }
 }
 
+public record AgentJob(Guid TargetId, string Action, Guid? PackageId, string FileName, string? SilentArgs, string InstallerType, string? Sha256);
+
 public record AgentHardwareRequest(string? Cpu, int? RamGb, string? Disks, string? Manufacturer, string? Model, string? SerialNumber, string? Printers, string? AgentVersion);
 
 public class CreateAgentTicketRequest
 {
     public string TicketType { get; set; } = "HardwareIssue"; // HardwareIssue, SoftwareRequest
+    /// <summary>Arıza türü (agent 1.7.0 ve üstü)</summary>
+    public string? Category { get; set; }
     public string Message { get; set; } = string.Empty;
 }
 
@@ -338,25 +334,8 @@ public class AgentRegistrationRequest
 public class AgentHeartbeatRequest
 {
     public string? IpAddress { get; set; }
-    public float CpuUsagePercent { get; set; }
-    public float RamUsagePercent { get; set; }
-public class AgentInventoryRequest
-{
-    public List<SoftwareInventoryItem> SoftwareList { get; set; } = new List<SoftwareInventoryItem>();
-}
-
-public class SoftwareInventoryItem
-{
-    public string Name { get; set; } = string.Empty;
-    public string? Publisher { get; set; }
-    public string? Version { get; set; }
-    public string? InstallLocation { get; set; }
-    public string? UninstallString { get; set; }
-}
-    public float DiskUsagePercent { get; set; }
-    public long RamTotalMb { get; set; }
-    public long RamFreeMb { get; set; }
-    public long SystemUptimeSeconds { get; set; }
+    /// <summary>1.8.0 ve üstü gönderir. Eski agent'ların gönderdiği sabit CPU, RAM ve disk değerleri okunmaz.</summary>
+    public bool? CanInstall { get; set; }
 }
 
 public class AgentInventoryRequest

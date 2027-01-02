@@ -4,13 +4,13 @@ import { useData } from '../../hooks/useData';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useResource } from '../../hooks/useResource';
 import { useSave } from '../../hooks/useSave';
-import { PRIORITIES } from '../../lib/tickets';
+import { PRIORITIES, TICKET_CATEGORIES, categoryLabel } from '../../lib/tickets';
 import api from '../../services/api';
 import type { Assignee, Ticket, TicketComment } from '../../services/types';
 import { LoadError, Loading } from '../Page';
 import { Timeline } from '../inventory/Timeline';
 
-/** Öncelik, sorumlu ve notlar */
+/** Arıza türü, öncelik, sorumlu ve notlar */
 export const TicketDetails: React.FC<{ ticket: Ticket }> = ({ ticket }) => {
   const { tickets } = useData();
   const { canOperate } = usePermissions();
@@ -37,6 +37,26 @@ export const TicketDetails: React.FC<{ ticket: Ticket }> = ({ ticket }) => {
   return (
     <>
       <dl className="facts">
+        {ticket.type !== 'Info' && (
+          <>
+            <dt>Arıza türü</dt>
+            <dd>
+              {canOperate ? (
+                <Select
+                  aria-label="Arıza türü"
+                  style={{ width: 200 }}
+                  placeholder="Belirtilmedi"
+                  disabled={busy}
+                  value={ticket.category ?? undefined}
+                  options={TICKET_CATEGORIES}
+                  onChange={(category) => update({ category })}
+                />
+              ) : (
+                (categoryLabel(ticket.category) ?? 'Belirtilmedi')
+              )}
+            </dd>
+          </>
+        )}
         <dt>Öncelik</dt>
         <dd>
           {canOperate ? (

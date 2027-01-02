@@ -16,5 +16,7 @@ public class Notification : BaseEntity
     public DateTime? ReadAt { get; set; }
     public string Status { get; set; } = "Pending"; // Pending, InProgress, Completed
     public string Priority { get; set; } = "Normal"; // Low, Normal, High, Urgent
+    /// <summary>TicketCategories anahtarı; eski agent'ların taleplerinde boştur</summary>
+    public string? Category { get; set; }
     public Guid? AssignedToId { get; set; }
 }

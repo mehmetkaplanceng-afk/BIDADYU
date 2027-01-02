@@ -60,6 +60,37 @@ internal sealed class ChoiceCard : RadioButton
     }
 }
 
+/// <summary>Arıza türü düğmesi; anahtar sunucudaki TicketCategories ile aynıdır.</summary>
+internal sealed class CategoryButton : RadioButton
+{
+    private bool _hover;
+
+    public CategoryButton(string key, string text)
+    {
+        Key = key;
+        Text = text;
+        AutoSize = false;
+        Cursor = Cursors.Hand;
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+    }
+
+    public string Key { get; }
+
+    protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { _hover = false; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnCheckedChanged(EventArgs e) { Invalidate(); base.OnCheckedChanged(e); }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        float s = DeviceDpi / 96f;
+        e.Graphics.Clear(Palette.Ground);
+        Draw.Box(e.Graphics, ClientRectangle, 8 * s, Checked ? Palette.Soft : Palette.Surface, Checked || _hover ? Palette.Action : Palette.Line, (Checked ? 2 : 1) * s);
+        TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, Checked ? Palette.Action : Palette.Ink,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
+        if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(ClientRectangle, (int)(-4 * s), (int)(-4 * s)));
+    }
+}
+
 /// <summary>Son talebin üç aşaması</summary>
 internal sealed class StatusTracker : Control
 {

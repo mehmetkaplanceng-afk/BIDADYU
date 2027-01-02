@@ -50,6 +50,7 @@ export const Wizard: React.FC = () => {
   const approved = (computers.data ?? []).filter((c) => c.isApproved).sort((a, b) => byName(a.hostname, b.hostname));
   const targets = approved.filter((c) => chosen.includes(c.id));
   const offline = targets.filter((c) => c.status !== 'Online').length;
+  const limited = action === 1 ? targets.filter((c) => c.canInstall === false) : [];
   const foundPackages = deployable.filter((p) => matches(p.softwareName, search) || matches(p.fileName, search));
   const foundComputers = approved.filter(
     (c) => (status === 'all' || c.status === status) && (matches(c.hostname, search) || matches(c.ipAddress, search)),
@@ -223,6 +224,14 @@ export const Wizard: React.FC = () => {
             </dl>
             {offline > 0 && (
               <Alert type="warning" showIcon title={`${offline} bilgisayar çevrimdışı. İşlem onlarda bağlandıklarında başlayacak.`} />
+            )}
+            {limited.length > 0 && (
+              <Alert
+                type="warning"
+                showIcon
+                title={`${limited.length} bilgisayarda program kurma hizmeti yok`}
+                description={`Yönetici izni isteyen programlar bunlarda kurulamaz: ${limited.slice(0, 8).map((c) => c.hostname).join(', ')}${limited.length > 8 ? ' ve diğerleri' : ''}`}
+              />
             )}
             <label className="field">
               <span>Not (isteğe bağlı)</span>

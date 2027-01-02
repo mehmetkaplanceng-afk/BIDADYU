@@ -394,6 +394,7 @@ public class AuthController : ControllerBase
                 Email = user.Email,
                 FirstName = user.FirstName,
                 LastName = user.LastName,
+                Title = user.Title,
                 Roles = roles
             }
         };

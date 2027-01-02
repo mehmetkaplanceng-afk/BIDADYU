@@ -22,6 +22,7 @@ export const MobileTickets: React.FC = () => {
   const { params } = useRoute();
   const status = params.get('durum') ?? 'acik';
   const search = params.get('ara') ?? '';
+  const mine = params.get('sorumlu') === 'ben';
   const [busyId, setBusyId] = useState<string | null>(null);
   const [limit, setLimit] = useState(PAGE_SIZE);
   const changes = useRecentChanges<Ticket>(all, (t) => t.id, (t) => t.status);
@@ -30,6 +31,7 @@ export const MobileTickets: React.FC = () => {
   const visible = (all ?? []).filter(
     (t) =>
       (status === 'tumu' || (status === 'acik' ? t.status !== 'Completed' : t.status === status)) &&
+      (!mine || t.assignedToMe) &&
       (matches(t.message, search) || matches(ticketHost(t, hosts) ?? '', search)),
   );
 
@@ -57,6 +59,9 @@ export const MobileTickets: React.FC = () => {
           onChange={(e) => setRouteParams({ ara: e.target.value || null })}
         />
         <div className="chips" role="group" aria-label="Duruma göre süz">
+          {canOperate && (
+            <button type="button" aria-pressed={mine} onClick={() => setRouteParams({ sorumlu: mine ? null : 'ben' })}>Bana atananlar</button>
+          )}
           {chips.map(([value, label]) => (
             <button
               key={value}
@@ -77,8 +82,8 @@ export const MobileTickets: React.FC = () => {
 
       {loading && <Loading />}
       {all && visible.length === 0 && (
-        <Empty art={search ? 'search' : 'tickets'}>
-          {search ? 'Aramayla eşleşen talep yok.' : status === 'acik' ? 'Açık talep yok.' : 'Bu durumda talep yok.'}
+        <Empty art={search || mine ? 'search' : 'tickets'}>
+          {search || mine ? 'Aramayla eşleşen talep yok.' : status === 'acik' ? 'Açık talep yok.' : 'Bu durumda talep yok.'}
         </Empty>
       )}
 

@@ -5,7 +5,7 @@ import { useData } from '../../hooks/useData';
 import { hrefFor, useRoute } from '../../hooks/useHash';
 import { usePermissions } from '../../hooks/usePermissions';
 import { usePullToRefresh } from '../../hooks/usePullToRefresh';
-import { roleLabel } from '../../lib/permissions';
+import { titleOrRole } from '../../lib/permissions';
 import { setPreferences, useDark } from '../../lib/preferences';
 import { MobileComputers } from '../../mobile/MobileComputers';
 import { MobileTickets } from '../../mobile/MobileTickets';
@@ -103,7 +103,7 @@ export const MobileShell: React.FC = () => {
         title={
           <span className="device-name">
             <Avatar name={name} size={40} />
-            <span>{name}<span className="cell-sub">{roleLabel(user.roles[0])}</span></span>
+            <span>{name}<span className="cell-sub">{titleOrRole(user)}</span></span>
           </span>
         }
         onClose={() => setMenuOpen(false)}

@@ -7,7 +7,12 @@ export const ROLES = [
   { value: 'Viewer', label: 'İzleyici', description: 'Talepleri, bilgisayarları ve programları görür, değişiklik yapamaz.' },
 ];
 
+export const TITLES = ['Bilgi İşlem Daire Başkan Vekili', 'Mühendis', 'Programcı', 'Tekniker', 'Teknisyen'];
+
 export const roleLabel = (role: string | undefined) => ROLES.find((r) => r.value === role)?.label ?? 'Yetkisiz';
+
+/** Unvan girilmemişse yetki gösterilir. */
+export const titleOrRole = (user: User) => user.title || roleLabel(user.roles[0]);
 
 /** Yalnızca düğmeleri gizlemek içindir; asıl denetimi sunucu yapar. */
 export const permissions = (user: User) => {

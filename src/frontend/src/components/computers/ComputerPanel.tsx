@@ -37,6 +37,12 @@ const Facts: React.FC<{ computer: Computer }> = ({ computer: c }) => (
     {c.printers && (<><dt>Yazıcılar</dt><dd className="pre-line">{c.printers}</dd></>)}
     <dt>Agent sürümü</dt>
     <dd className="mono">{c.agentVersion ?? 'Agent kurulu değil'}</dd>
+    {c.canInstall !== null && (
+      <>
+        <dt>Program kurma</dt>
+        <dd>{c.canInstall ? 'Yönetici yetkisiyle kurabilir' : 'Yönetici izni isteyen programlar kurulamaz'}{!c.canInstall && <small>Bilgisayarda agent simgesine sağ tıklayıp program kurma hizmetini kurun.</small>}</dd>
+      </>
+    )}
     <dt>Onay</dt>
     <dd>{c.isApproved ? 'Onaylandı' : 'Onaylanmadı'}</dd>
     <dt>Son bağlantı</dt>

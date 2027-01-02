@@ -17,6 +17,8 @@ public class Agent : BaseEntity
     public DateTime? RejectedAt { get; set; }
     public Guid? RejectedBy { get; set; }
     public string? RejectionReason { get; set; }
+    /// <summary>Yönetici izni isteyen programları kurabilir mi? 1.8.0 öncesi agent'larda bilinmez.</summary>
+    public bool? CanInstall { get; set; }
     public bool IsActive { get; set; } = true;
     public string? RegistrationIp { get; set; }
     public string? LastKnownIp { get; set; }

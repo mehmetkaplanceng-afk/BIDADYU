@@ -14,7 +14,7 @@ import {
 } from '@ant-design/icons';
 import { useData } from '../../hooks/useData';
 import { formatTime } from '../../lib/format';
-import { roleLabel } from '../../lib/permissions';
+import { titleOrRole } from '../../lib/permissions';
 import { setPreferences, useDark } from '../../lib/preferences';
 import { Avatar, Kbd } from '../ui/bits';
 import { NotificationCenter } from './NotificationCenter';
@@ -120,7 +120,7 @@ export const Topbar: React.FC<Props> = ({ page, detail, onSearch, onHelp }) => {
           placement="bottomRight"
           menu={{
             items: [
-              { key: 'who', type: 'group', label: `${user.username}, ${roleLabel(user.roles[0])}` },
+              { key: 'who', type: 'group', label: `${user.username}, ${titleOrRole(user)}` },
               { key: 'profile', icon: <UserOutlined />, label: <a href="#ayarlar?bolum=profil">Profil ve görünüm</a> },
               { key: 'email', icon: <MailOutlined />, label: 'E-posta adresi', onClick: onChangeEmail },
               { key: 'password', icon: <KeyOutlined />, label: 'Şifre değiştir', onClick: onChangePassword },

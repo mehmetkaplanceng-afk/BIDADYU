@@ -49,6 +49,12 @@ public class ComputersController : ControllerBase
                 AgentId = c.Agent != null ? c.Agent.Id : (Guid?)null,
                 IsApproved = c.Agent != null && c.Agent.RegistrationStatus == BIDADYUManagement.Domain.Enums.AgentRegistrationStatus.Approved,
                 AgentVersion = c.Agent != null ? c.Agent.AgentVersion : null,
+                CanInstall = c.Agent != null ? c.Agent.CanInstall : null,
+                // Onay bekleyenle aynı adı taşıyan onaylı bilgisayarın durumu; onay verilirken gösterilir
+                SameName = c.Agent != null && c.Agent.RegistrationStatus == AgentRegistrationStatus.Pending
+                    ? _context.Agents.Where(a => a.ComputerId != c.Id && a.Computer.Hostname == c.Hostname && a.RegistrationStatus == AgentRegistrationStatus.Approved)
+                        .OrderByDescending(a => a.LastHeartbeatAt).Select(a => a.LastHeartbeatAt >= threshold ? "Online" : "Offline").FirstOrDefault()
+                    : null,
                 LastSeen = c.Agent != null ? c.Agent.LastHeartbeatAt : null,
                 Groups = c.GroupMemberships.Select(gm => new { gm.Group.Id, gm.Group.Name })
             })
@@ -61,8 +67,32 @@ public class ComputersController : ControllerBase
     [Authorize(Roles = Roles.SuperAdmin + "," + Roles.SystemAdmin + "," + Roles.ITOperator)]
     public async Task<IActionResult> ApproveAgent(Guid id)
     {
-        var agent = await _context.Agents.FirstOrDefaultAsync(a => a.ComputerId == id);
+        var agent = await _context.Agents.Include(a => a.Computer).FirstOrDefaultAsync(a => a.ComputerId == id);
         if (agent == null) return NotFound("Agent bulunamadı.");
+
+        // Agent'ı yeniden kurulan bilgisayar: aynı adlı eski kayıt bağlı değilse geçmişi korunur, yeni kimlik ona geçer
+        var threshold = DateTime.UtcNow.AddSeconds(-35);
+        var previous = agent.RegistrationStatus != AgentRegistrationStatus.Pending ? null : await _context.Agents.Include(a => a.Computer)
+            .Where(a => a.Id != agent.Id && a.Computer.Hostname == agent.Computer.Hostname && a.RegistrationStatus == AgentRegistrationStatus.Approved)
+            .OrderByDescending(a => a.LastHeartbeatAt).FirstOrDefaultAsync();
+        if (previous != null && !(previous.LastHeartbeatAt >= threshold))
+        {
+            var fresh = agent.Computer; // silinince agent.Computer boşalır
+            await using var transaction = await _context.Database.BeginTransactionAsync();
+            _context.Computers.Remove(fresh);
+            await _context.SaveChangesAsync(); // cihaz kimliği tekildir, önce yeni kayıt silinir
+            previous.DeviceId = agent.DeviceId;
+            previous.ApiTokenHash = agent.ApiTokenHash;
+            previous.AgentVersion = agent.AgentVersion;
+            previous.LastKnownIp = agent.LastKnownIp;
+            previous.ApprovedAt = DateTime.UtcNow;
+            previous.Computer.IpAddress = fresh.IpAddress;
+            previous.Computer.MacAddress = fresh.MacAddress;
+            previous.Computer.OsVersion = fresh.OsVersion;
+            await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
+            return Ok(new { Message = "Agent onaylandı; aynı adlı eski kaydın yerine geçti." });
+        }
 
         agent.RegistrationStatus = AgentRegistrationStatus.Approved;
         agent.ApprovedAt = DateTime.UtcNow;

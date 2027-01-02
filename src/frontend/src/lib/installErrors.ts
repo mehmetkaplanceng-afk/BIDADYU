@@ -1,7 +1,7 @@
 // Windows Installer'ın sık görülen çıkış kodları
 const HINTS: Record<string, string> = {
   '1602': 'Kurulum bilgisayarda iptal edilmiş.',
-  '1603': 'Kurulum tamamlanamadı. Çoğunlukla yetki eksikliğinden olur; agent’ın yönetici olarak çalıştığını kontrol edin.',
+  '1603': 'Kurulum tamamlanamadı. Çoğunlukla yetki eksikliğinden olur; bilgisayarda program kurma hizmetinin kurulu olduğunu kontrol edin.',
   '1618': 'Bilgisayarda başka bir kurulum sürüyor. Bitince yeniden deneyin.',
   '1619': 'Kurulum dosyası açılamadı. Paketi yeniden yükleyin.',
   '1625': 'Bilgisayardaki sistem ilkesi bu kuruluma izin vermiyor.',

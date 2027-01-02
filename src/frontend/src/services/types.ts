@@ -9,6 +9,8 @@ export interface Ticket {
   status: 'Pending' | 'InProgress' | 'Completed';
   createdAt: string;
   priority: 'Low' | 'Normal' | 'High' | 'Urgent';
+  /** TICKET_CATEGORIES anahtarı; eski agent'ların taleplerinde null */
+  category: string | null;
   assignedToId: string | null;
   assignedTo: string | null;
   assignedToMe: boolean;
@@ -103,6 +105,10 @@ export interface Computer {
   agentId: string | null;
   isApproved: boolean;
   agentVersion: string | null;
+  /** Yönetici izni isteyen programları kurabilir mi? Agent 1.8.0 öncesinde null */
+  canInstall: boolean | null;
+  /** Onay bekliyorsa aynı adlı onaylı bilgisayarın durumu */
+  sameName: 'Online' | 'Offline' | null;
   lastSeen: string | null;
   /** Donanım bilgisini agent 1.4.0 ve üstü gönderir */
   cpuInfo: string | null;
@@ -177,6 +183,7 @@ export interface User {
   firstName: string;
   lastName: string;
   email: string;
+  title?: string | null;
   roles: string[];
   mustChangePassword: boolean;
 }
@@ -188,6 +195,9 @@ export interface Account {
   email: string;
   firstName: string;
   lastName: string;
+  title: string | null;
+  /** Baktığı arıza türleri */
+  areas: string[];
   isActive: boolean;
   lastLoginAt: string | null;
   mustChangePassword: boolean;

@@ -2,6 +2,13 @@ using BIDADYUAgent;
 using System.Runtime.InteropServices;
 using Microsoft.Extensions.Options;
 
+if (args.Contains(InstallerService.RunArgument))
+{
+    await InstallerService.RunAsync(args);
+    return 0;
+}
+if (args.Contains(InstallerService.InstallArgument) || args.Contains(InstallerService.RemoveArgument)) return InstallerService.Manage(args);
+
 var updating = args.Contains(Updater.Argument); // eski kopya, bu kopya çalışana kadar açık kalır
 
 // Aynı oturumda tek kopya çalışır; ikinci kez açılınca çalışan kopyanın penceresi öne gelir
@@ -13,12 +20,12 @@ try
     {
         AllowSetForegroundWindow(-1);
         showSignal.Set();
-        return;
+        return 0;
     }
 }
 catch (UnauthorizedAccessException)
 {
-    return; // çalışan kopya yönetici olarak açılmış
+    return 0; // çalışan kopya yönetici olarak açılmış
 }
 
 // Windows Forms + Background Service birlikte çalışacak şekilde Application başlatılır
@@ -99,6 +106,8 @@ var trayThread = new Thread(() =>
             $"Bilgisayar adı: {Environment.MachineName}\nCihaz ID: #{devIdShort}\nSunucu: {appSettings.ServerUrl}",
             "BİDADYU Agent", MessageBoxButtons.OK, MessageBoxIcon.Information);
     });
+    var install = contextMenu.Items.Add("Program kurma hizmetini kur (yönetici)…", null, (s, e) => _ = Task.Run(() => InstallerService.Manage([InstallerService.InstallArgument])));
+    contextMenu.Opening += (s, e) => install.Visible = !InstallerService.Ready;
     contextMenu.Items.Add("-");
     contextMenu.Items.Add("Çıkış", null, (s, e) =>
     {
@@ -130,5 +139,6 @@ trayThread.IsBackground = true;
 trayThread.Start();
 
 await host.WaitForShutdownAsync();
+return 0;
 
 [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int processId);

@@ -51,9 +51,9 @@ export const useTickets = () => {
         }
       },
       /** Verilmeyen alan olduğu gibi kalır */
-      update: async (ticket: Ticket, changes: Partial<Pick<Ticket, 'priority' | 'assignedToId'>>) => {
+      update: async (ticket: Ticket, changes: Partial<Pick<Ticket, 'priority' | 'assignedToId' | 'category'>>) => {
         try {
-          await api.put(`/Notifications/${ticket.id}`, { priority: ticket.priority, assignedToId: ticket.assignedToId, ...changes });
+          await api.put(`/Notifications/${ticket.id}`, { priority: ticket.priority, assignedToId: ticket.assignedToId, category: ticket.category, ...changes });
           await reload();
           return true;
         } catch (err) {

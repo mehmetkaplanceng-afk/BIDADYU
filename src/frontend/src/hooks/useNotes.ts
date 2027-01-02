@@ -33,7 +33,7 @@ const readSeen = (): string[] => {
  */
 export const useNotes = () => {
   const { tickets, computers, deployments, stock, licenses } = useData();
-  const { isSuperAdmin } = usePermissions();
+  const { isSuperAdmin, canAdminister } = usePermissions();
   const config = useAuthConfig();
   const [seen, setSeen] = useState(readSeen);
 
@@ -65,8 +65,10 @@ export const useNotes = () => {
     const events: Note[] = [];
     for (const t of tickets.all ?? []) {
       if (t.status !== 'Pending') continue;
+      // Başkasına atanan talep personele bildirilmez, yönetici hepsini görür
+      if (!canAdminister && t.assignedToId && !t.assignedToMe) continue;
       events.push({
-        id: `t:${t.id}`, tone: 'busy', title: plainText(t.title), text: t.message,
+        id: `t:${t.id}`, tone: 'busy', title: t.assignedToMe ? `Size atandı: ${plainText(t.title)}` : plainText(t.title), text: t.message,
         at: parseUtc(t.createdAt).getTime(), href: `#talepler?ac=${t.id}`,
       });
     }
@@ -84,7 +86,7 @@ export const useNotes = () => {
       });
     }
     return [...list, ...events.sort((a, b) => b.at! - a.at!)];
-  }, [tickets.all, computers.data, deployments.data, stock.data, licenses.data, isSuperAdmin, config]);
+  }, [tickets.all, computers.data, deployments.data, stock.data, licenses.data, isSuperAdmin, canAdminister, config]);
 
   const unread = useMemo(() => new Set(notes.filter((n) => !seen.includes(n.id)).map((n) => n.id)), [notes, seen]);
 

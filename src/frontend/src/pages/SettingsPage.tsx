@@ -473,7 +473,7 @@ const ProfileSection: React.FC = () => {
         <Avatar name={name} size={64} />
         <div>
           <h2>{name}</h2>
-          <span className="cell-sub">{user.username}</span>
+          <span className="cell-sub">{[user.title, user.username].filter(Boolean).join(', ')}</span>
         </div>
       </div>
       <div className="setting-row">

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Alert, Button, Dropdown, Form, Input, Modal, Radio, Table, Tag, Typography, message } from 'antd';
+import { Alert, AutoComplete, Button, Checkbox, Dropdown, Form, Input, Modal, Radio, Table, Tag, Typography, message } from 'antd';
 import { MoreOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
 import { Empty, Loading, Page } from '../components/Page';
 import { Status } from '../components/Status';
@@ -9,8 +9,9 @@ import { useData } from '../hooks/useData';
 import { usePermissions } from '../hooks/usePermissions';
 import { useResource } from '../hooks/useResource';
 import { formatDateTime, matches, timeAgo } from '../lib/format';
-import { ROLES, roleLabel } from '../lib/permissions';
+import { ROLES, TITLES, roleLabel } from '../lib/permissions';
 import { usePreferences } from '../lib/preferences';
+import { TICKET_CATEGORIES, categoryLabel } from '../lib/tickets';
 import api, { errorText } from '../services/api';
 import type { Account } from '../services/types';
 
@@ -29,6 +30,8 @@ interface FormValues {
   firstName: string;
   lastName: string;
   email: string;
+  title?: string;
+  areas?: string[];
   role: string;
 }
 
@@ -43,9 +46,11 @@ export const UsersPage: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [form] = Form.useForm<FormValues>();
+  const role = Form.useWatch('role', form);
 
   const all = data ?? [];
-  const visible = all.filter((u) => [fullName(u), u.username, u.email].some((text) => matches(text, search)));
+  const visible = all.filter((u) => [fullName(u), u.username, u.email, u.title ?? ''].some((text) => matches(text, search)));
+  const uncovered = TICKET_CATEGORIES.filter((c) => !all.some((u) => u.isActive && u.areas.includes(c.value)));
   const isMe = (u: Account) => u.username === me.username;
   const canManage = (u: Account) => isSuperAdmin || !u.roles.includes('SuperAdmin');
   const editingMe = editing !== null && editing !== 'new' && isMe(editing);
@@ -139,10 +144,19 @@ export const UsersPage: React.FC = () => {
           />
         </div>
       )}
+      {data && uncovered.length > 0 && (
+        <Alert
+          showIcon
+          type="info"
+          className="page-alert"
+          title={`Bakan kişi seçilmemiş arıza türleri: ${uncovered.map((c) => c.label).join(', ')}`}
+          description="Bu türde gelen talepler kimseye atanmadan bekler. Kişiyi düzenleyip baktığı türleri seçin."
+        />
+      )}
       {!data && !failed && <Loading />}
       {data && <Table<Account>
         className="card-table"
-        scroll={{ x: 720 }}
+        scroll={{ x: 900 }}
         size={density === 'compact' ? 'small' : 'middle'}
         rowKey="id"
         dataSource={visible}
@@ -159,6 +173,15 @@ export const UsersPage: React.FC = () => {
                   <span className="cell-sub wrap">{[u.username, u.email].filter(Boolean).join(', ')}</span>
                 </span>
               </span>
+            ),
+          },
+          {
+            title: 'Unvan ve arıza türleri',
+            render: (_, u) => (
+              <>
+                <span className="cell-main">{u.title ?? '—'}</span>
+                <span className="cell-sub wrap">{u.areas.map(categoryLabel).filter(Boolean).join(', ')}</span>
+              </>
             ),
           },
           { title: 'Yetki', render: (_, u) => <Tag className={`role role-${u.roles[0]}`}>{roleLabel(u.roles[0])}</Tag> },
@@ -220,7 +243,7 @@ export const UsersPage: React.FC = () => {
           layout="vertical"
           requiredMark={false}
           preserve={false}
-          initialValues={editing && editing !== 'new' ? { ...editing, role: editing.roles[0] } : { role: 'ITOperator' }}
+          initialValues={editing && editing !== 'new' ? { ...editing, title: editing.title ?? undefined, role: editing.roles[0] } : { role: 'ITOperator', areas: [] }}
           onFinish={save}
         >
           <div className="form-half">
@@ -231,6 +254,9 @@ export const UsersPage: React.FC = () => {
               <Input autoComplete="off" />
             </Form.Item>
           </div>
+          <Form.Item name="title" label="Unvan" extra="Listeden seçin veya yazın. Unvan tek başına yetki vermez.">
+            <AutoComplete options={TITLES.map((value) => ({ value }))} maxLength={80} placeholder="Örneğin: Tekniker" />
+          </Form.Item>
           <Form.Item
             name="email"
             label="E-posta"
@@ -265,6 +291,11 @@ export const UsersPage: React.FC = () => {
               ))}
             </Radio.Group>
           </Form.Item>
+          {role !== 'Viewer' && (
+            <Form.Item name="areas" label="Baktığı arıza türleri" extra="Bu türde gelen talepler kendiliğinden bu kişiye atanır. Birden çok kişi varsa açık talebi az olana gider.">
+              <Checkbox.Group className="area-options" options={TICKET_CATEGORIES} />
+            </Form.Item>
+          )}
           {error && <Alert type="error" title={error} />}
           <button type="submit" hidden />
         </Form>
